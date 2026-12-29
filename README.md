@@ -100,7 +100,7 @@ history.
 ```bash
 npm test
 ```
-
+ 
 See `docs/STATUS.md` for tested features, limitations and release gates.
 
 ### Local project records
