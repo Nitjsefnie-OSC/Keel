@@ -128,6 +128,7 @@ async function observation(root:string) {
   const modules:Module[]=sources.map(path=>({path,language:language(path)!,entry_point:isEntry(path),generated:true}));
   const dependencies:Dependency[]=[];
   const diagnostics:Issue[]=[];
+  const warnings:Issue[]=[];
   const frameworks:string[]=[];
   const languages=new Set(modules.map(m=>m.language));
   const commands:Commands={install:null,run:null,test:null,build:null,deploy:null};
@@ -158,13 +159,27 @@ async function observation(root:string) {
       const names=new Set(dependencies.filter(d=>d.ecosystem==="npm").map(d=>d.name));
       for(const [dependency,label] of [["next","Next.js"],["react","React"],["vue","Vue"],["svelte","Svelte"],["express","Express"],["fastify","Fastify"],["@nestjs/core","NestJS"],["vite","Vite"],["typescript","TypeScript"]] as const)
         if(names.has(dependency))frameworks.push(label);
-      manager=set.has("pnpm-lock.yaml")?"pnpm":set.has("yarn.lock")?"yarn":"npm";
-      const install=manager==="pnpm" ? ["pnpm","install","--frozen-lockfile"] : manager==="yarn"?["yarn","install"] : ["npm",set.has("package-lock.json")?"ci":"install"];
-      commands.install=buildCommand(install,"package manifest and lock file presence");
-      const script=(name:string)=>nodeScriptNames.includes(name)?buildCommand([manager!,"run",name],"package.json script name"):null;
-      commands.run=script("start")??script("dev");
-      commands.test=script("test");
-      commands.build=script("build");
+      const explicit=Object.hasOwn(pkg,"packageManager");
+      if(explicit){
+        const declared=pkg.packageManager;
+        // Only allow known manager names with a bounded version; never record the supplied version or arbitrary value.
+        const match=typeof declared==="string"&&declared.length<=200
+          ? /^(npm|pnpm|yarn)@(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.exec(declared):null;
+        if(match){
+          manager=match[1];
+          for(const [lock,owner] of [["package-lock.json","npm"],["npm-shrinkwrap.json","npm"],["pnpm-lock.yaml","pnpm"],["yarn.lock","yarn"],["bun.lock","bun"],["bun.lockb","bun"]]){
+            if(set.has(lock)&&owner!==manager)warnings.push(err("package-manager-conflict","package.json",`packageManager selects ${manager} but ${lock} belongs to ${owner}; review before running plans.`));
+          }
+        }else warnings.push(err("package-manager-unsupported","package.json","packageManager is unsupported or malformed; Node command plans are unavailable."));
+      }else manager=set.has("pnpm-lock.yaml")?"pnpm":set.has("yarn.lock")?"yarn":"npm";
+      if(manager){
+        const install=manager==="pnpm" ? ["pnpm","install",...(set.has("pnpm-lock.yaml")?["--frozen-lockfile"]:[])] : manager==="yarn"?["yarn","install"] : ["npm",set.has("package-lock.json")?"ci":"install"];
+        commands.install=buildCommand(install,explicit?"package.json packageManager and lock file presence":"package manifest and lock file presence");
+        const script=(name:string)=>nodeScriptNames.includes(name)?buildCommand([manager!,"run",name],"package.json script name"):null;
+        commands.run=script("start")??script("dev");
+        commands.test=script("test");
+        commands.build=script("build");
+      }
       // Deploy is never inferred, even if a script with that name is present.
     }catch(_){diagnostics.push(err("manifest-invalid","package.json","Manifest is not readable supported JSON object; run plans unavailable."));}
   }
@@ -233,7 +248,7 @@ async function observation(root:string) {
   const snapshot = {project, modules, dependencies, commands, metadata, manifests:sorted(manifests), nodeScriptNames:sorted(nodeScriptNames), manager:manager??null};
   // This is a metadata fingerprint, not a source-content or security hash.
   const fingerprint=digest(snapshot);
-  return {project,modules,dependencies,commands,metadata,manifests:sorted(manifests),nodeScriptNames:sorted(nodeScriptNames),manager:manager??null,fingerprint,diagnostics,source_count:modules.length};
+  return {project,modules,dependencies,commands,metadata,manifests:sorted(manifests),nodeScriptNames:sorted(nodeScriptNames),manager:manager??null,fingerprint,diagnostics,warnings,source_count:modules.length};
 }
 function archFields(o:Awaited<ReturnType<typeof observation>>):Obj {
   return {project:o.project,modules:o.modules,dependencies:o.dependencies,relationships:o.metadata.edges,source_coverage:o.metadata.coverage};
@@ -268,7 +283,7 @@ async function init(root:string):Promise<Obj>{
   await writeText(root,".keel/AGENTS.md",AGENTS,{overwrite:false});
   for(const [name,value] of Object.entries(records))await writeData(root,doc(name),value,{overwrite:false});
   for(const [dir,value] of Object.entries(DIRECTORY_DOCS))await writeText(root,`.keel/${dir}/README.md`,value,{overwrite:false});
-  return {ok:true,created:CORE.map(doc).concat([".keel/README.md",".keel/AGENTS.md"],Object.keys(DIRECTORY_DOCS).map(x=>`.keel/${x}/README.md`)),observed:{languages:o.project.languages,frameworks:o.project.frameworks,source_count:o.source_count},limits:LIMITS};
+  return {ok:true,created:CORE.map(doc).concat([".keel/README.md",".keel/AGENTS.md"],Object.keys(DIRECTORY_DOCS).map(x=>`.keel/${x}/README.md`)),observed:{languages:o.project.languages,frameworks:o.project.frameworks,source_count:o.source_count},...(o.warnings.length?{warnings:o.warnings}:{}),limits:LIMITS};
 }
 
 function validateDocument(name:string,value:unknown):Issue[]{
@@ -345,6 +360,7 @@ async function coreDocuments(root:string) {
 }
 async function verify(root:string,observed:boolean):Promise<Obj>{
   const {docs,issues}=await coreDocuments(root);
+  const warnings:Issue[]=[];
   const paths:(string|undefined)[]=[];
   for(const module of Array.isArray(docs.architecture?.modules)?docs.architecture.modules:[])if(isObj(module))paths.push(validateRelative(module.path)?module.path:undefined);
   for(const owner of Array.isArray(docs.ownership?.owners)?docs.ownership.owners:[])if(isObj(owner))paths.push(validateRelative(owner.path)?owner.path:undefined);
@@ -358,6 +374,7 @@ async function verify(root:string,observed:boolean):Promise<Obj>{
     try{
       const o=await observation(root);
       issues.push(...o.diagnostics);
+      warnings.push(...o.warnings);
       const actual=asObj(docs.architecture?.observation).fingerprint;
       if(actual!==o.fingerprint)issues.push(err("observed-drift",doc("architecture"),"Observed source paths, local references or manifest metadata changed; review and update."));
       const archivedA=asObj(asObj(docs.architecture?.generation).snapshot);
@@ -366,7 +383,7 @@ async function verify(root:string,observed:boolean):Promise<Obj>{
       if(!eq(archivedR,runFields(o)))issues.push(err("baseline-drift",doc("run"),"Generated run metadata snapshot is stale or inconsistent."));
     }catch(_){issues.push(err("observation-failed",".","Could not safely recalculate bounded repository observation."));}
   }
-  return {ok:issues.length===0,mode:observed?"verify":"lint",issues,limits:LIMITS};
+  return {ok:issues.length===0,mode:observed?"verify":"lint",issues,...(warnings.length?{warnings}:{}),limits:LIMITS};
 }
 
 async function update(root:string):Promise<Obj>{
@@ -407,7 +424,7 @@ async function update(root:string):Promise<Obj>{
   const r=mergeFields(previousR,newR,["commands","env_observations"],doc("run"));
   if(!eq(a,previousA)){await writeData(root,doc("architecture"),a,{overwrite:true});changed.push(doc("architecture"));}
   if(!eq(r,previousR)){await writeData(root,doc("run"),r,{overwrite:true});changed.push(doc("run"));}
-  return{ok:conflicts.length===0,changed,conflicts,limits:LIMITS};
+  return{ok:conflicts.length===0,changed,conflicts,...(o.warnings.length?{warnings:o.warnings}:{}),limits:LIMITS};
 }
 
 function maskText(value:string):string{
@@ -502,7 +519,7 @@ export async function coreCommand(root:string,args:string[]):Promise<unknown>{
     const previous=asObj(docs.architecture.observation);
     const previousPaths=(Array.isArray(docs.architecture.modules)?docs.architecture.modules:[]).flatMap(m=>isObj(m)&&validateRelative(m.path)?[m.path]:[]);
     const freshPaths=o.modules.map(m=>m.path);
-    return {ok:o.diagnostics.length===0,mode:"observed-metadata-diff",changed:previous.fingerprint!==o.fingerprint,added_paths:freshPaths.filter(p=>!previousPaths.includes(p)),removed_paths:previousPaths.filter(p=>!freshPaths.includes(p)),old_fingerprint:previous.fingerprint,new_fingerprint:o.fingerprint,source_coverage:sanitize(o.metadata.coverage),relationships_changed:!eq(asObj(asObj(docs.architecture.generation).snapshot).relationships,o.metadata.edges),environment_changed:!eq(asObj(asObj(docs.run.generation).snapshot).env_observations,o.metadata.environment),issues:o.diagnostics,note:"Not a Git commit diff; observed metadata and path inventory only."};
+    return {ok:o.diagnostics.length===0,mode:"observed-metadata-diff",changed:previous.fingerprint!==o.fingerprint,added_paths:freshPaths.filter(p=>!previousPaths.includes(p)),removed_paths:previousPaths.filter(p=>!freshPaths.includes(p)),old_fingerprint:previous.fingerprint,new_fingerprint:o.fingerprint,source_coverage:sanitize(o.metadata.coverage),relationships_changed:!eq(asObj(asObj(docs.architecture.generation).snapshot).relationships,o.metadata.edges),environment_changed:!eq(asObj(asObj(docs.run.generation).snapshot).env_observations,o.metadata.environment),issues:o.diagnostics,...(o.warnings.length?{warnings:o.warnings}:{}),note:"Not a Git commit diff; observed metadata and path inventory only."};
   }
   if(name==="context"||name==="resume"){
     if(rest.length && !(name==="context"&&rest.length===2&&rest[0]==="--for-agent"&&cleanString(rest[1],80)))throw new Error(`Usage: keel ${name}${name==="context"?" [--for-agent <name>]":""}`);
