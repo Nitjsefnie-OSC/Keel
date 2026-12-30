@@ -142,3 +142,6 @@ node src/cli.ts --root /path/to/project hub install keel-playbook-add-api-endpoi
 ```
 
 Those commands update explicit local metadata; they do not execute workflows.
+
+<!-- CONTRIBUTORS:START -->
+<!-- CONTRIBUTORS:END -->
