@@ -69,3 +69,43 @@ test('malformed or out-of-inventory relationship and environment evidence fail l
  const a=await readData(r,'.keel/architecture.yaml') as any;a.relationships=[{from:'main.ts',to:'../outside.ts',kind:'local-import',generated:true}];await writeData(r,'.keel/architecture.yaml',a,{overwrite:true});assert.equal((await run(r,'lint')).ok,false);
  a.relationships=[];await writeData(r,'.keel/architecture.yaml',a,{overwrite:true});const rr=await readData(r,'.keel/run.yaml') as any;rr.env_observations=[{name:'PORT',path:'not-a-module.ts',generated:true}];await writeData(r,'.keel/run.yaml',rr,{overwrite:true});assert.equal((await run(r,'verify')).ok,false);
 });
+
+test('observes bounded multiline JavaScript and TypeScript import and export declarations',async()=>{
+ const r=await root();
+ await writeFile(join(r,'main.ts'),[
+  "import {", " helper,", "} from './helper';",
+  "import type {", " RecordType,", "}", "from", " './types';",
+  "import defaultValue,", " { named as alias }", " from './both';",
+  "export {", " thing as publicThing,", "} from './reexport';",
+  "export type {", " OtherType,", "} from './exported';",
+  "export *", " as namespace", " from './namespace';",
+  "import", " './side';",
+  "import './control';",
+  "import type from './default-type';",
+  "export { thing as \"public-name\" } from './string-name';",
+ ].join('\n'));
+ await writeFile(join(r,'script.js'),"import {\r\n helper,\r\n} from './shared.js';\r\n");
+ for(const name of ['helper','types','both','reexport','exported','namespace','side','control','default-type','string-name'])await writeFile(join(r,name+'.ts'),'export const one=1;');
+ await writeFile(join(r,'shared.js'),'export const one=1;');
+ await run(r,'init');const graph=await run(r,'graph');
+ assert.deepEqual(graph.edges.map((e:any)=>[e.from,e.to]),[
+  ['main.ts','both.ts'],['main.ts','control.ts'],['main.ts','default-type.ts'],['main.ts','exported.ts'],['main.ts','helper.ts'],
+  ['main.ts','namespace.ts'],['main.ts','reexport.ts'],['main.ts','side.ts'],['main.ts','string-name.ts'],['main.ts','types.ts'],
+  ['script.js','shared.js'],
+ ]);
+});
+
+test('multiline observation does not cross unrelated statements or the token bound',async()=>{
+ const r=await root();
+ const names=Array.from({length:31},(_,i)=>'name'+i).join(',\n');
+ await writeFile(join(r,'main.ts'),[
+  "export const local = 1", "const from = './unrelated';",
+  "export { local }", "const marker = from", " './unrelated';",
+  "import", "('./dynamic');", "import", ".meta;",
+  "import {", names, "} from './oversized';",
+  "import {", " helper, // an inline comment", "} from './control';",
+ ].join('\n'));
+ for(const name of ['unrelated','dynamic','oversized','control'])await writeFile(join(r,name+'.ts'),'export const one=1;');
+ await run(r,'init');const graph=await run(r,'graph');
+ assert.deepEqual(graph.edges.map((e:any)=>e.to),['control.ts']);
+});
