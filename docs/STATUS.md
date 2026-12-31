@@ -41,7 +41,7 @@ local reference CLI. The CLI has a public GitHub 0.1.0 pre-release and a public 
 | F128–F135 | Local read-only CI script and inactive reviewed workflow sample | Local verify passes; no hosted Action/App/badge publication |
 | F136 | Plain Markdown reference guidance | Generated and tested |
 | F137–F139 | Automatic agent loading, MCP/HTTP | Not implemented or verified |
-| F140–F144 | Command help, JSON, quiet/verbose, explicit template confirmation, statuses | CLI smoke-tested; not every interactive/usage shape meets original requirements |
+| F140–F144 | Command help, JSON, quiet/verbose, explicit template confirmation, statuses | CLI smoke-tested, including bounded suggestions for close command typos; not every interactive/usage shape meets original requirements |
 | F145–F149 | Native portability and direct use | Six native hosts verified for source Node 24 and portable Node 24/22/20; registry and editor installations remain unqualified |
 | F150 | Template guidance | Recommends reviewed starters only when the operator requests them; no coercion or forced agent behavior |
 
