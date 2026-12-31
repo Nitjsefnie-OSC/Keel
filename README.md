@@ -157,9 +157,10 @@ node src/cli.ts --root /path/to/project hub install keel-playbook-add-api-endpoi
 Those commands update explicit local metadata; they do not execute workflows.
 
 <!-- CONTRIBUTORS:START -->
-<h2>Contributors <a href="https://github.com/uniqueopensource/Keel/graphs/contributors"><img src=".github/contributors/count.svg" alt="2" height="20" align="top"/></a></h2>
+<h2>Contributors <a href="https://github.com/uniqueopensource/Keel/graphs/contributors"><img src=".github/contributors/count.svg" alt="3" height="20" align="top"/></a></h2>
 <p>
   <a href="https://github.com/KPhanindraReddy" title="KPhanindraReddy"><img src=".github/contributors/kphanindrareddy.svg" width="40" height="40" alt="KPhanindraReddy"/></a>
   <a href="https://github.com/durgeshmatam" title="durgeshmatam"><img src=".github/contributors/durgeshmatam.svg" width="40" height="40" alt="durgeshmatam"/></a>
+  <a href="https://github.com/Tushar7777op" title="Tushar7777op"><img src=".github/contributors/tushar7777op.svg" width="40" height="40" alt="Tushar7777op"/></a>
 </p>
 <!-- CONTRIBUTORS:END -->
