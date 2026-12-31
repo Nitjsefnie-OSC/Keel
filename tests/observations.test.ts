@@ -109,3 +109,32 @@ test('multiline observation does not cross unrelated statements or the token bou
  await run(r,'init');const graph=await run(r,'graph');
  assert.deepEqual(graph.edges.map((e:any)=>e.to),['control.ts']);
 });
+
+test('observes every bounded Python import-list module and skips alias names',async()=>{
+ const r=await root();await mkdir(join(r,'pkg'));
+ await writeFile(join(r,'main.py'),[
+  'import os, pkg.b as alias, third',
+  'import first as renamed, pkg.second, first',
+  'from pkg.b import member, unrelated',
+  "text = 'import hidden, alias'",
+  '# import hidden, unrelated',
+ ].join('\n'));
+ for(const name of ['first','third','alias','renamed','member','unrelated','hidden'])await writeFile(join(r,name+'.py'),'pass\n');
+ for(const name of ['b','second'])await writeFile(join(r,'pkg',name+'.py'),'pass\n');
+ await run(r,'init');const graph=await run(r,'graph');
+ assert.deepEqual(graph.edges.map((e:any)=>[e.from,e.to]),[
+  ['main.py','first.py'],['main.py','pkg/b.py'],['main.py','pkg/second.py'],['main.py','third.py'],
+ ]);
+});
+
+test('keeps Python import-list lookahead bounded and does not inspect later statements',async()=>{
+ const r=await root();
+ const names=Array.from({length:20},(_,i)=>'mod'+i);
+ await writeFile(join(r,'main.py'),[
+  'import '+names.join(', '),
+  'import control; import unrelated',
+ ].join('\n'));
+ for(const name of ['mod13','mod14','mod15','control','unrelated'])await writeFile(join(r,name+'.py'),'pass\n');
+ await run(r,'init');const graph=await run(r,'graph');
+ assert.deepEqual(graph.edges.map((e:any)=>e.to),['control.py','mod13.py']);
+});
