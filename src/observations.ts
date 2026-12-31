@@ -93,19 +93,49 @@ function envNames(tokens:Token[],lang:Language):string[]{
   }
   return [...names].sort();
 }
+// Follow only static import/export declaration shapes, counting newlines in the existing lookahead bound.
+function jsImportSpecifier(tokens:Token[],start:number):{value:string;end:number}|null{
+  const importing=tokenIs(tokens[start],'import');
+  let i=start+1;
+  const peek=()=>{while(i-start<=60&&tokens[i]?.kind==='newline')i++;return i-start<=60?tokens[i]:undefined;};
+  const take=(v:string)=>{if(!tokenIs(peek(),v))return false;i++;return true;};
+  const name=()=>{if(peek()?.kind!=='word')return false;i++;return true;};
+  const literal=()=>{const t=peek();return t?.kind==='literal'?{value:t.value,end:i}:null;};
+  if(importing&&peek()?.kind==='literal')return literal();
+  if(tokenIs(peek(),'type')){
+    const before=i;i++;
+    // "type" can also be the name of a default import.
+    if(importing&&(tokenIs(peek(),'from')||tokenIs(peek(),',')))i=before;
+  }
+  if(importing&&peek()?.kind==='word'){
+    if(!name())return null;
+    if(!take(','))return take('from')?literal():null;
+  }
+  if(take('*')){
+    if(take('as')){if(!name())return null;}
+    else if(importing)return null;
+  }else if(take('{')){
+    while(!take('}')){
+      const t=peek();
+      if(t?.kind!=='word'&&t?.kind!=='literal')return null;
+      i++;
+      // Type-only named bindings have an optional "type" prefix.
+      if(tokenIs(t,'type')&&peek()?.kind==='word'&&!tokenIs(peek(),'as'))i++;
+      if(take('as')){if(!importing&&peek()?.kind==='literal')i++;else if(!name())return null;}
+      if(take('}'))break;
+      if(!take(','))return null;
+    }
+  }else return null;
+  return take('from')?literal():null;
+}
 function jsImports(tokens:Token[]):string[]{
   const out:string[]=[];let statementStart=true;
   for(let i=0;i<tokens.length;i++){
     const t=tokens[i];
     if(t.kind==='newline'||tokenIs(t,';')){statementStart=true;continue;}
     if(statementStart&&(tokenIs(t,'import')||tokenIs(t,'export'))){
-      if(tokenIs(t,'import')&&tokens[i+1]?.kind==='literal')out.push(tokens[i+1].value);
-      else if(!(tokenIs(tokens[i+1],'(')||tokenIs(tokens[i+1],'.'))){
-        // End-of-line declaration only; do not infer arbitrary dynamic or multi-line forms.
-        for(let j=i+1;j<tokens.length&&tokens[j].kind!=='newline'&&!tokenIs(tokens[j],';')&&j-i<60;j++){
-          if(tokenIs(tokens[j],'from')&&tokens[j+1]?.kind==='literal'){out.push(tokens[j+1].value);break;}
-        }
-      }
+      const specifier=jsImportSpecifier(tokens,i);
+      if(specifier){out.push(specifier.value);i=specifier.end;}
     }
     statementStart=false;
   }
