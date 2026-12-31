@@ -157,7 +157,7 @@ async function observation(root:string) {
         if(safeName(key)&&typeof scripts[key]==="string") nodeScriptNames.push(key);
       }
       const names=new Set(dependencies.filter(d=>d.ecosystem==="npm").map(d=>d.name));
-      for(const [dependency,label] of [["next","Next.js"],["react","React"],["vue","Vue"],["svelte","Svelte"],["express","Express"],["fastify","Fastify"],["@nestjs/core","NestJS"],["vite","Vite"],["typescript","TypeScript"]] as const)
+      for(const [dependency,label] of [["next","Next.js"],["react","React"],["vue","Vue"],["svelte","Svelte"],["express","Express"],["fastify","Fastify"],["@nestjs/core","NestJS"],["vite","Vite"],["typescript","TypeScript"],["@angular/core","Angular"],["nuxt","Nuxt"],["astro","Astro"],["@remix-run/react","Remix"],["@remix-run/dev","Remix"],["@solidjs/start","SolidStart"],["hono","Hono"]] as const)
         if(names.has(dependency))frameworks.push(label);
       const explicit=Object.hasOwn(pkg,"packageManager");
       if(explicit){

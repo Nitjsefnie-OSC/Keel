@@ -42,6 +42,36 @@ test('init small Node project emits deterministic static spec and no raw script 
  await assert.rejects(core(root,'init'),/already exists/);
 });
 
+test('Node manifest observes additional JavaScript frameworks in sorted unique order',async()=>{
+ const cases=[
+  ['@angular/core','Angular'],['nuxt','Nuxt'],['astro','Astro'],
+  ['@remix-run/react','Remix'],['@remix-run/dev','Remix'],['@solidjs/start','SolidStart'],['hono','Hono']
+ ];
+ for(const [name,label] of cases){
+  const root=await fixture();
+  await writeFile(join(root,'package.json'),JSON.stringify({dependencies:{[name]:'1.0.0'}}));
+  const result=await core(root,'init');assert.equal(result.ok,true);
+  const arch=await readData(root,'.keel/architecture.yaml') as R;
+  assert.deepEqual(arch.project.frameworks,[label],name);
+  assert.equal((await core(root,'verify')).ok,true);
+ }
+ const unrelated=await fixture();
+ await writeFile(join(unrelated,'package.json'),JSON.stringify({dependencies:{'not-hono':'1.0.0','@angular/not-core':'1.0.0'}}));
+ assert.equal((await core(unrelated,'init')).ok,true);
+ assert.deepEqual((await readData(unrelated,'.keel/architecture.yaml') as R).project.frameworks,[]);
+ const root=await fixture();
+ await writeFile(join(root,'package.json'),JSON.stringify({
+  dependencies:{hono:'1.0.0',nuxt:'1.0.0','@remix-run/react':'1.0.0',react:'1.0.0'},
+  devDependencies:{astro:'1.0.0','@remix-run/dev':'1.0.0',hono:'2.0.0'},
+  peerDependencies:{'@angular/core':'1.0.0'},
+  optionalDependencies:{'@solidjs/start':'1.0.0','not-hono':'1.0.0'}
+ }));
+ const result=await core(root,'init');assert.equal(result.ok,true);
+ const arch=await readData(root,'.keel/architecture.yaml') as R;
+ assert.deepEqual(arch.project.frameworks,['Angular','Astro','Hono','Nuxt','React','Remix','SolidStart']);
+ assert.equal((await core(root,'verify')).ok,true);
+});
+
 test('Python fixture observes supported framework names and starts no process',async()=>{
  const root=await fixture(); await writeFile(join(root,'main.py'),'raise RuntimeError("must not execute")\n');
  await writeFile(join(root,'pyproject.toml'),'[project]\nname = "fixture"\ndependencies = ["fastapi>=1", "pytest"]\n[tool.pytest.ini_options]\n');
