@@ -84,6 +84,53 @@ test('observed drift: added path, removed path, and changed dependency metadata'
  assert.equal((await core(root,'update')).ok,true);assert.equal((await core(root,'verify')).ok,true);
 });
 
+test('verify names added and removed modules and packages in the observed-drift issue',async()=>{
+ const root=await nodeFixture();
+ const manifest=join(root,'package.json');
+ const pkg=JSON.parse(await readFile(manifest,'utf8'));
+ const modulePath='src/feature.ts';
+ const packageName='fixture-feature';
+ await core(root,'init');
+
+ async function checkChange(name:string,direction:RegExp){
+  const result=await core(root,'verify');
+  assert.equal(result.ok,false);
+  assert.equal(result.mode,'verify');
+  assert.ok(result.limits);
+  const issue=result.issues.find((item:R)=>item.code==='observed-drift');
+  assert.ok(issue);
+  assert.equal(issue.file,'.keel/architecture.yaml');
+  assert.ok(issue.message.includes(name),`Expected ${name} in ${issue.message}`);
+  assert.match(issue.message,direction);
+  assert.equal((await core(root,'update')).ok,true);
+ }
+
+ await writeFile(join(root,modulePath),'export const feature = true;\n');
+ await checkChange(modulePath,/add|\+/i);
+ pkg.dependencies[packageName]='1.0.0';
+ await writeFile(manifest,JSON.stringify(pkg));
+ await checkChange(packageName,/add|\+/i);
+ await unlink(join(root,modulePath));
+ await checkChange(modulePath,/remov|delet|[-−]\s*src\//i);
+ delete pkg.dependencies[packageName];
+ await writeFile(manifest,JSON.stringify(pkg));
+ await checkChange(packageName,/remov|delet|[-−]\s*fixture-feature/i);
+});
+
+test('verify limits the module list and reports the number omitted',async()=>{
+ const root=await nodeFixture();
+ await core(root,'init');
+ const paths=Array.from({length:40},(_,index)=>`src/feature-${index}.ts`);
+ for(const path of paths)await writeFile(join(root,path),'');
+ const result=await core(root,'verify');
+ const issue=result.issues.find((item:R)=>item.code==='observed-drift');
+ assert.ok(issue);
+ const listed=paths.filter(path=>issue.message.includes(path)).length;
+ assert.ok(listed>0 && listed<paths.length,`Expected a partial list in ${issue.message}`);
+ const omitted=paths.length-listed;
+ assert.match(issue.message,new RegExp(`\\b${omitted}\\b(?!\\.ts)`));
+});
+
 test('update preserves authored details and unrelated records',async()=>{
  const root=await nodeFixture();await core(root,'init');
  const a=await readData(root,'.keel/architecture.yaml') as R;a.manual_notes=['owner-reviewed']; await writeData(root,'.keel/architecture.yaml',a,{overwrite:true});
