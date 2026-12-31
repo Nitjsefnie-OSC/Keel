@@ -157,10 +157,11 @@ node src/cli.ts --root /path/to/project hub install keel-playbook-add-api-endpoi
 Those commands update explicit local metadata; they do not execute workflows.
 
 <!-- CONTRIBUTORS:START -->
-<h2>Contributors <a href="https://github.com/uniqueopensource/Keel/graphs/contributors"><img src=".github/contributors/count.svg" alt="5" height="20" align="top"/></a></h2>
+<h2>Contributors <a href="https://github.com/uniqueopensource/Keel/graphs/contributors"><img src=".github/contributors/count.svg" alt="6" height="20" align="top"/></a></h2>
 <p>
   <a href="https://github.com/KPhanindraReddy" title="KPhanindraReddy"><img src=".github/contributors/kphanindrareddy.svg" width="40" height="40" alt="KPhanindraReddy"/></a>
   <a href="https://github.com/Murtuza-Chawala" title="Murtuza-Chawala"><img src=".github/contributors/murtuza-chawala.svg" width="40" height="40" alt="Murtuza-Chawala"/></a>
+  <a href="https://github.com/claude" title="claude"><img src=".github/contributors/claude.svg" width="40" height="40" alt="claude"/></a>
   <a href="https://github.com/durgeshmatam" title="durgeshmatam"><img src=".github/contributors/durgeshmatam.svg" width="40" height="40" alt="durgeshmatam"/></a>
   <a href="https://github.com/Tushar7777op" title="Tushar7777op"><img src=".github/contributors/tushar7777op.svg" width="40" height="40" alt="Tushar7777op"/></a>
   <a href="https://github.com/SuNeK9" title="SuNeK9"><img src=".github/contributors/sunek9.svg" width="40" height="40" alt="SuNeK9"/></a>
