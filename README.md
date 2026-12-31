@@ -160,8 +160,8 @@ Those commands update explicit local metadata; they do not execute workflows.
 <h2>Contributors <a href="https://github.com/uniqueopensource/Keel/graphs/contributors"><img src=".github/contributors/count.svg" alt="4" height="20" align="top"/></a></h2>
 <p>
   <a href="https://github.com/KPhanindraReddy" title="KPhanindraReddy"><img src=".github/contributors/kphanindrareddy.svg" width="40" height="40" alt="KPhanindraReddy"/></a>
-  <a href="https://github.com/durgeshmatam" title="durgeshmatam"><img src=".github/contributors/durgeshmatam.svg" width="40" height="40" alt="durgeshmatam"/></a>
   <a href="https://github.com/Murtuza-Chawala" title="Murtuza-Chawala"><img src=".github/contributors/murtuza-chawala.svg" width="40" height="40" alt="Murtuza-Chawala"/></a>
+  <a href="https://github.com/durgeshmatam" title="durgeshmatam"><img src=".github/contributors/durgeshmatam.svg" width="40" height="40" alt="durgeshmatam"/></a>
   <a href="https://github.com/Tushar7777op" title="Tushar7777op"><img src=".github/contributors/tushar7777op.svg" width="40" height="40" alt="Tushar7777op"/></a>
 </p>
 <!-- CONTRIBUTORS:END -->
