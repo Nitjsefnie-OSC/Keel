@@ -20,8 +20,8 @@ If Keel helps your team or your coding agent understand a codebase, please [star
 npm install -g @uniqueoss/keel
 cd your-project
 keel init      # writes .keel/ with starter records
-keel doctor    # checks the records against the project
-keel verify --json
+keel doctor    # checks whether known tools are available; does not install them
+keel verify --json  # checks supported project metadata and structural drift
 ```
 
 After `keel init`, the folder looks like this (see the full examples: [Python](examples/python-cli/.keel), [TypeScript](examples/typescript-cli/.keel), and [Go](examples/go-cli/.keel)):
