@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "generated": true,
+  "project": {
+    "languages": [
+      "Go"
+    ],
+    "frameworks": []
+  },
+  "modules": [
+    {
+      "path": "main.go",
+      "language": "Go",
+      "entry_point": true,
+      "generated": true
+    },
+    {
+      "path": "main_test.go",
+      "language": "Go",
+      "entry_point": false,
+      "generated": true
+    }
+  ],
+  "dependencies": [],
+  "relationships": [],
+  "source_coverage": {
+    "inspected": 2,
+    "skipped": 0,
+    "kind": "bounded-lexical-local-reference-v1",
+    "unknown": true
+  },
+  "observation": {
+    "fingerprint": "1fd7c4bef2c1bcae8bc9aa14a531b568ee72fed3f7a4d53951f515d925f64460",
+    "manifests": [
+      "go.mod"
+    ],
+    "source_count": 2,
+    "complete": true,
+    "kind": "bounded-manifest-and-path-metadata"
+  },
+  "generation": {
+    "snapshot": {
+      "project": {
+        "languages": [
+          "Go"
+        ],
+        "frameworks": []
+      },
+      "modules": [
+        {
+          "path": "main.go",
+          "language": "Go",
+          "entry_point": true,
+          "generated": true
+        },
+        {
+          "path": "main_test.go",
+          "language": "Go",
+          "entry_point": false,
+          "generated": true
+        }
+      ],
+      "dependencies": [],
+      "relationships": [],
+      "source_coverage": {
+        "inspected": 2,
+        "skipped": 0,
+        "kind": "bounded-lexical-local-reference-v1",
+        "unknown": true
+      }
+    }
+  }
+}

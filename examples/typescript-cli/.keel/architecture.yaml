@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "generated": true,
+  "project": {
+    "languages": [
+      "TypeScript"
+    ],
+    "frameworks": []
+  },
+  "modules": [
+    {
+      "path": "src/greet.test.ts",
+      "language": "TypeScript",
+      "entry_point": false,
+      "generated": true
+    },
+    {
+      "path": "src/greet.ts",
+      "language": "TypeScript",
+      "entry_point": false,
+      "generated": true
+    },
+    {
+      "path": "src/main.ts",
+      "language": "TypeScript",
+      "entry_point": true,
+      "generated": true
+    }
+  ],
+  "dependencies": [],
+  "relationships": [
+    {
+      "from": "src/greet.test.ts",
+      "to": "src/greet.ts",
+      "kind": "local-import",
+      "generated": true
+    },
+    {
+      "from": "src/main.ts",
+      "to": "src/greet.ts",
+      "kind": "local-import",
+      "generated": true
+    }
+  ],
+  "source_coverage": {
+    "inspected": 2,
+    "skipped": 1,
+    "kind": "bounded-lexical-local-reference-v1",
+    "unknown": true
+  },
+  "observation": {
+    "fingerprint": "13b6b9fdd165e0397bae0b1eb2a40294577412404396966b8c36143f31f4606a",
+    "manifests": [
+      "package.json"
+    ],
+    "source_count": 3,
+    "complete": true,
+    "kind": "bounded-manifest-and-path-metadata"
+  },
+  "generation": {
+    "snapshot": {
+      "project": {
+        "languages": [
+          "TypeScript"
+        ],
+        "frameworks": []
+      },
+      "modules": [
+        {
+          "path": "src/greet.test.ts",
+          "language": "TypeScript",
+          "entry_point": false,
+          "generated": true
+        },
+        {
+          "path": "src/greet.ts",
+          "language": "TypeScript",
+          "entry_point": false,
+          "generated": true
+        },
+        {
+          "path": "src/main.ts",
+          "language": "TypeScript",
+          "entry_point": true,
+          "generated": true
+        }
+      ],
+      "dependencies": [],
+      "relationships": [
+        {
+          "from": "src/greet.test.ts",
+          "to": "src/greet.ts",
+          "kind": "local-import",
+          "generated": true
+        },
+        {
+          "from": "src/main.ts",
+          "to": "src/greet.ts",
+          "kind": "local-import",
+          "generated": true
+        }
+      ],
+      "source_coverage": {
+        "inspected": 2,
+        "skipped": 1,
+        "kind": "bounded-lexical-local-reference-v1",
+        "unknown": true
+      }
+    }
+  }
+}
