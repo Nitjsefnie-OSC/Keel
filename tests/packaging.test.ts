@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import { buildPortableArchive } from '../packaging/build.mjs';
 const exec=promisify(execFile);
 const root=await mkdtemp(join(tmpdir(),'keel-portable-test-'));
@@ -56,6 +57,9 @@ test('compiled portable CLI works from clean extraction, no npm install or sourc
   const extracted=join(root,'unpacked folder');await extract(await readFile(archive),extracted);
   const entry=join(extracted,'Keel','bin','keel.mjs');
   assert.equal((await cli(entry,root,'--help')).code,0);
+  const sourceVersion=await cli(fileURLToPath(new URL('../src/cli.ts',import.meta.url)),root,'--version');
+  assert.equal(sourceVersion.code,0);
+  assert.deepEqual(await cli(entry,root,'--version'),sourceVersion);
   const project=join(root,'synthetic project');await mkdir(project);await writeFile(join(project,'main.py'),'print("fixture")\n');
   const init=await cli(entry,root,'--root',project,'--json','init');assert.equal(init.code,0);
   const verify=await cli(entry,root,'--root',project,'--json','verify');assert.equal(verify.code,0);assert.equal(JSON.parse(verify.stdout).ok,true);
