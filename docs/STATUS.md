@@ -51,7 +51,7 @@ local reference CLI. The CLI has a public GitHub 0.1.0 pre-release and a public 
 - Actual CLI tests verify metadata drift, preserve authored records, and check that a command plan does not execute a test script.
 - Three workspace members tested with one deliberately drifted member.
 - Built-in catalog has ten starters and thirteen review-only playbooks. Catalog browsing and copying exact bundled entries work offline.
-- Portable compiled CLI extracts and runs from a clean folder, with repeated archive hashes matching. Removed runtime TypeScript requirement; Node 20/22 compatibility smoke tested on all six hosted native platforms.
+- Portable compiled CLI extracts and runs from a clean folder, with repeated archive hashes matching. Tests check that `keel --version` prints the same version in the source and extracted CLIs. Removed runtime TypeScript requirement; Node 20/22 compatibility smoke tested on all six hosted native platforms.
 - 17 JSON schemas validated with an existing local standards validator (44 good/32 invalid fixtures). Restricted YAML parser and actual CLI document reads tested.
 - Read-only VS Code inspector candidate passes mock command, genuine filesystem and six native editor host tests; see below. Local CI entry point verifies the updated example.
 - Example Python CLI executed separately against synthetic data; project memory and a local checkpoint were recorded and resumed. No claim of three model sessions or context reduction.

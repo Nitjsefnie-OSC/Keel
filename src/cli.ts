@@ -5,8 +5,11 @@ import { memoryCommand } from './memory.ts';
 import { templateCommand } from './templates.ts';
 import { workspaceCommand } from './workspace.ts';
 import { journalCommand } from './journal.ts';
+// The portable build compiles this entry point without a package.json.
+const VERSION='0.1.0';
 const HELP=`Keel — local codebase specification and memory
 Usage: keel [--root DIR] [--json] [--quiet] <command>
+       keel --version
 Core: init, verify, lint, update, diff, graph, query, export, context, resume, doctor
 Plans (not executed): run, test, build, deploy
 Records: memory, eval, checkpoint, handoff, merge-memory, state, progress, decision
@@ -52,6 +55,7 @@ export async function main(argv:string[],cwd=process.cwd()):Promise<number>{
  let explicitRoot:string|undefined;let json=false,quiet=false,verbose=false;const args:string[]=[];
  for(let i=0;i<argv.length;i++){const x=argv[i];if(x==='--root'){if(explicitRoot!==undefined||!argv[i+1]||argv[i+1].startsWith('--')){console.error('Specify one explicit --root directory.');return 2;}explicitRoot=argv[++i];}else if(x==='--json')json=true;else if(x==='--quiet')quiet=true;else if(x==='--verbose')verbose=true;else args.push(x);}
  if(!args.length||args[0]==='help'||args.includes('--help')){const c=args[0]==='help'?args[1]:args[0];console.log(c&&Object.hasOwn(HELP_BY_COMMAND,c)?HELP_BY_COMMAND[c]:HELP);return 0;}
+ if(args.length===1&&args[0]==='--version'){console.log(VERSION);return 0;}
  const cmd=args[0];const root=resolve(cwd,explicitRoot??'.');
  try{
   let result:unknown;
