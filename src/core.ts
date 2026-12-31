@@ -359,6 +359,7 @@ async function coreDocuments(root:string) {
   return {docs,issues};
 }
 async function verify(root:string,observed:boolean):Promise<Obj>{
+  if(!(await pathExists(root,".keel"))) return {ok:false,mode:observed?"verify":"lint",issues:[err("keel-not-initialized",".keel","Keel is not initialized: .keel is missing. Run keel init to create it.")],limits:LIMITS};
   const {docs,issues}=await coreDocuments(root);
   const warnings:Issue[]=[];
   const paths:(string|undefined)[]=[];

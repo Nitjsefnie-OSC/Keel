@@ -120,3 +120,15 @@ test('actual CLI omits opted-out local metadata and rejects duplicate initializa
   assert.equal((await invoke(root,'init')).code,1);
   assert.deepEqual(await snapshot(root),before);
 });
+test('actual CLI verify without .keel reports one keel-not-initialized issue',async t=>{
+  const root=await fixture(t);
+  const r=await invoke(root,'verify');
+  assert.equal(r.code,1);
+  const report=JSON.parse(r.stdout);
+  assert.equal(report.ok,false);
+  assert.equal(report.mode,'verify');
+  assert.equal(report.issues.length,1);
+  assert.equal(report.issues[0].code,'keel-not-initialized');
+  assert.equal(report.issues[0].file,'.keel');
+  assert.match(report.issues[0].message,/Keel is not initialized: .keel is missing. Run keel init to create it./);
+});
