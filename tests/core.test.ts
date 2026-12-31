@@ -186,3 +186,49 @@ test('unsafe credential-like authored display fields are omitted, without alteri
  assert.notEqual(output.plan.argv[3],'synthetic_value');
  assert.equal((await readData(root,'.keel/run.yaml') as R).commands.run.argv[3],'synthetic_value');
 });
+
+test('explicit packageManager takes precedence and selects matching review-only plans',async()=>{
+ for(const [field,lock,expected] of [
+  ['pnpm@9.0.0',null,['pnpm','install']],
+  ['pnpm@9.0.0','pnpm-lock.yaml',['pnpm','install','--frozen-lockfile']],
+  ['yarn@4.6.0+sha512.abcdef','pnpm-lock.yaml',['yarn','install']],
+  ['npm@11.0.0','package-lock.json',['npm','ci']],
+ ] as const){
+  const root=await fixture();
+  await writeFile(join(root,'package.json'),JSON.stringify({packageManager:field,scripts:{start:'not executed',test:'not executed',build:'not executed'}}));
+  if(lock)await writeFile(join(root,lock),'');
+  const init=await core(root,'init'),run=await readData(root,'.keel/run.yaml') as R;
+  const manager=field.split('@')[0];
+  assert.equal(init.ok,true);assert.deepEqual(run.commands.install.argv,expected);
+  for(const [action,script] of [['run','start'],['test','test'],['build','build']]){
+   const plan=await core(root,action);assert.deepEqual(plan.plan.argv,[manager,'run',script]);assert.equal(plan.executed,false);
+  }
+  const conflict=manager==='yarn';
+  for(const result of [init,await core(root,'verify'),await core(root,'diff'),await core(root,'update')]){
+   assert.equal(result.ok,true);
+   assert.equal((result.warnings??[]).some((x:R)=>x.code==='package-manager-conflict'),conflict);
+  }
+  assert.equal(run.commands.deploy,null);
+  assert.doesNotMatch(JSON.stringify(run),/sha512|abcdef|not executed/);
+ }
+});
+
+test('unknown or malformed explicit managers produce no Node plan or raw value; absent fields keep existing behavior',async()=>{
+ for(const value of ['unsupported@1.0.0','npm@https://example.invalid/SYNTHETIC_PRIVATE','pnpm',null,42]){
+  const root=await fixture();
+  await writeFile(join(root,'package.json'),JSON.stringify({packageManager:value,scripts:{dev:'node index.js',test:'node test.js',build:'tsc'}}));
+  await writeFile(join(root,'package-lock.json'),'{}');
+  const init=await core(root,'init'),run=await readData(root,'.keel/run.yaml') as R;
+  assert.deepEqual(run.commands,{install:null,run:null,test:null,build:null,deploy:null});
+  assert.equal(init.ok,true);assert.ok(init.warnings.some((x:R)=>x.code==='package-manager-unsupported'));
+  assert.equal((await core(root,'test')).ok,false);
+  assert.doesNotMatch(JSON.stringify(init)+JSON.stringify(run),/SYNTHETIC_PRIVATE|example.invalid/);
+ }
+ for(const [lock,expected] of [['pnpm-lock.yaml',['pnpm','install','--frozen-lockfile']],['yarn.lock',['yarn','install']],['package-lock.json',['npm','ci']],[null,['npm','install']]] as const){
+  const root=await fixture();
+  await writeFile(join(root,'package.json'),JSON.stringify({scripts:{test:'node test.js'}}));
+  if(lock)await writeFile(join(root,lock),'');
+  const init=await core(root,'init'),run=await readData(root,'.keel/run.yaml') as R;
+  assert.deepEqual(run.commands.install.argv,expected);assert.equal(init.warnings,undefined);
+ }
+});
