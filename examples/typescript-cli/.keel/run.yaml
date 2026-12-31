@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "generated": true,
+  "commands": {
+    "install": {
+      "argv": [
+        "npm",
+        "install"
+      ],
+      "source": "package manifest and lock file presence",
+      "generated": true,
+      "review_required": true
+    },
+    "run": {
+      "argv": [
+        "npm",
+        "run",
+        "start"
+      ],
+      "source": "package.json script name",
+      "generated": true,
+      "review_required": true
+    },
+    "test": {
+      "argv": [
+        "npm",
+        "run",
+        "test"
+      ],
+      "source": "package.json script name",
+      "generated": true,
+      "review_required": true
+    },
+    "build": null,
+    "deploy": null
+  },
+  "env_observations": [],
+  "environment": {
+    "required": [],
+    "unknown": true
+  },
+  "ports": [],
+  "services": [],
+  "generation": {
+    "snapshot": {
+      "commands": {
+        "install": {
+          "argv": [
+            "npm",
+            "install"
+          ],
+          "source": "package manifest and lock file presence",
+          "generated": true,
+          "review_required": true
+        },
+        "run": {
+          "argv": [
+            "npm",
+            "run",
+            "start"
+          ],
+          "source": "package.json script name",
+          "generated": true,
+          "review_required": true
+        },
+        "test": {
+          "argv": [
+            "npm",
+            "run",
+            "test"
+          ],
+          "source": "package.json script name",
+          "generated": true,
+          "review_required": true
+        },
+        "build": null,
+        "deploy": null
+      },
+      "env_observations": []
+    }
+  },
+  "execution": "review-only"
+}

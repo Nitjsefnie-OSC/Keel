@@ -1,0 +1,12 @@
+{
+  "name": "keel-typescript-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/main.ts",
+    "test": "node --test src/greet.test.ts"
+  },
+  "engines": {
+    "node": ">=24.24.0"
+  }
+}

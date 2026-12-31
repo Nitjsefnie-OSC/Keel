@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "generated": true,
+  "commands": {
+    "install": null,
+    "run": {
+      "argv": [
+        "go",
+        "run",
+        "."
+      ],
+      "source": "conventional root entry point",
+      "generated": true,
+      "review_required": true
+    },
+    "test": {
+      "argv": [
+        "go",
+        "test",
+        "./..."
+      ],
+      "source": "go.mod presence",
+      "generated": true,
+      "review_required": true
+    },
+    "build": {
+      "argv": [
+        "go",
+        "build",
+        "./..."
+      ],
+      "source": "go.mod presence",
+      "generated": true,
+      "review_required": true
+    },
+    "deploy": null
+  },
+  "env_observations": [],
+  "environment": {
+    "required": [],
+    "unknown": true
+  },
+  "ports": [],
+  "services": [],
+  "generation": {
+    "snapshot": {
+      "commands": {
+        "install": null,
+        "run": {
+          "argv": [
+            "go",
+            "run",
+            "."
+          ],
+          "source": "conventional root entry point",
+          "generated": true,
+          "review_required": true
+        },
+        "test": {
+          "argv": [
+            "go",
+            "test",
+            "./..."
+          ],
+          "source": "go.mod presence",
+          "generated": true,
+          "review_required": true
+        },
+        "build": {
+          "argv": [
+            "go",
+            "build",
+            "./..."
+          ],
+          "source": "go.mod presence",
+          "generated": true,
+          "review_required": true
+        },
+        "deploy": null
+      },
+      "env_observations": []
+    }
+  },
+  "execution": "review-only"
+}

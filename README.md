@@ -24,7 +24,7 @@ keel doctor    # checks the records against the project
 keel verify --json
 ```
 
-After `keel init`, the folder looks like this ([see the full example](examples/python-cli/.keel)):
+After `keel init`, the folder looks like this (see the full examples: [Python](examples/python-cli/.keel), [TypeScript](examples/typescript-cli/.keel), and [Go](examples/go-cli/.keel)):
 
 ```text
 .keel/
