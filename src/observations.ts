@@ -17,20 +17,77 @@ function nameOK(value:string):boolean {
 function sensitivePath(path:string):boolean {
   return path.split('/').some(p=>p.startsWith('.') || /(?:^|[._-])(?:credentials?|secrets?|passwords?|priv(?:ate)?[_-]?keys?|tokens?|api[_-]?keys?)(?:[._-]|$)/i.test(p));
 }
-/** Small conservative tokenizer for common statements. Unsupported JS templates/regex cause the whole file to be skipped. */
-function tokenize(text:string,language:Language):Token[]|null {
+const beforeValue=new Set(['await','case','default','delete','do','else','extends','in','instanceof','new','of','return','throw','typeof','void','yield']);
+/**
+ * Small conservative tokenizer for common statements. A file that it cannot read to the end is skipped as a whole.
+ * In JavaScript, what comes before a slash or "<" tells a division or comparison from a regex or JSX, so `ended` notes
+ * whether a value has just ended. `open` holds the brackets, templates, JSX tags and JSX children around the position.
+ */
+function tokenize(text:string,language:Language,jsx=false):Token[]|null {
   const python=language==='Python',go=language==='Go',js=!python&&!go;
   const tokens:Token[]=[];
-  const add=(kind:Token['kind'],value:string)=>{tokens.push({kind,value});};
-  for(let i=0;i<text.length;){
-    if(tokens.length>=SOURCE_BOUNDS.tokensPerFile)return null;
-    const c=text[i],n=text[i+1];
+  const open:{kind:'('|'['|'{'|'`'|'tag'|'children';value:boolean}[]=[];
+  let ended=false,last:Token|undefined;
+  const add=(kind:Token['kind'],value:string)=>{
+    const t={kind,value};tokens.push(t);if(kind==='newline')return;
+    ended=kind==='word'?!beforeValue.has(value)||tokenIs(last,'.'):kind!=='symbol'||/[\p{L}\p{N}.]/u.test(value);
+    last=t;
+  };
+  // Read template text up to its end, or to a "${" whose code is read like any other.
+  const template=(from:number)=>{
+    for(let j=from;j<text.length;j++){
+      if(text[j]==='\\')j++;
+      else if(text[j]==='`'){add('opaque','');return j+1;}
+      else if(text[j]==='$'&&text[j+1]==='{'){add('opaque','');ended=false;open.push({kind:'`',value:true});return j+2;}
+    }
+    return -1;
+  };
+  for(let i=js&&text.startsWith('#!')?text.search(/[\r\n]|$/):0;i<text.length;){
+    if(i<0||tokens.length>=SOURCE_BOUNDS.tokensPerFile)return null;
+    const c=text[i],n=text[i+1],inside=open.at(-1)?.kind;
+    if(inside==='children'){
+      if(c==='<'&&n==='/'){const end=text.indexOf('>',i);if(end<0)return null;open.pop();add('opaque','');i=end+1;continue;}
+      if(c==='<')open.push({kind:'tag',value:true});
+      if(c==='{'){open.push({kind:'{',value:true});ended=false;}
+      i++;continue;
+    }
     if(c==='\r'||c==='\n'){if(c==='\r'&&n==='\n')i++;add('newline','\n');i++;continue;}
     if(/\s/.test(c)){i++;continue;}
     if((python&&c==='#')||(!python&&c==='/'&&n==='/')){while(i<text.length&&!/[\r\n]/.test(text[i]))i++;continue;}
     if(!python&&c==='/'&&n==='*'){const end=text.indexOf('*/',i+2);if(end<0)return null;if(/[\r\n]/.test(text.slice(i,end+2)))add('newline','\n');i=end+2;continue;}
-    // Regex, division, interpolated templates and JSX can be lexically ambiguous: do not guess.
-    if(js&&(c==='/'||c==='`'||c==='<'))return null;
+    if(inside==='tag'){
+      if(c==='<')return null;
+      if(c==='"'||c==="'"){const end=text.indexOf(c,i+1);if(end<0)return null;i=end+1;continue;}
+      if(c==='{'){open.push({kind:'{',value:true});ended=false;}
+      if(c==='>')open[open.length-1]={kind:'children',value:true};
+      if(c==='/'&&n==='>'){open.pop();add('opaque','');i++;}
+      i++;continue;
+    }
+    if(js&&c==='`'){i=template(i+1);continue;}
+    if(js&&c==='/'&&!ended){
+      const regex=/\/(?:[^\\/[\r\n]|\\.|\[(?:[^\]\\\r\n]|\\.)*\])+\/[A-Za-z]*/y;regex.lastIndex=i;
+      if(!regex.test(text))return null;
+      add('opaque','');i=regex.lastIndex;continue;
+    }
+    // In a .tsx file "<T," and "<T extends" start the type parameters of a function.
+    if(jsx&&c==='<'&&!ended&&/^<[A-Za-z_$>]/.test(text.slice(i,i+2))&&!/^<(?:const\s+)?[\w$]+\s*(?:,|extends\s)/.test(text.slice(i,i+200))){
+      add('opaque','');open.push({kind:'tag',value:true});i++;continue;
+    }
+    if(js&&/[([{]/.test(c)){
+      // A regex can follow the condition of a statement or a block, and a division any other pair.
+      const condition=last?.kind==='word'&&/^(?:if|while|for|with)$/.test(last.value)&&!tokenIs(tokens.at(-2),'.');
+      const block=ended||!last||/^(?:[;{})]|do|else)$/.test(last.value)||text.slice(0,i).trimEnd().endsWith('=>');
+      const value=c==='('?!condition:c==='['||!block;
+      add('symbol',c);open.push({kind:c as '('|'['|'{',value});i++;continue;
+    }
+    if(js&&/[)\]}]/.test(c)){
+      const pair=open.pop();
+      if(!pair||(pair.kind==='`'?'}':{'(':')','[':']','{':'}'}[pair.kind as '('|'['|'{'])!==c)return null;
+      if(pair.kind==='`'){i=template(i+1);continue;}
+      add('symbol',c);ended=pair.value;i++;continue;
+    }
+    // "x++ / y" and "x! / y" divide.
+    if(js&&((/[+-]/.test(c)&&c===text[i-1])||(c==='!'&&ended&&tokens.at(-1)===last))){add('symbol',c);ended=true;i++;continue;}
     if(c==='"'||c==="'"||(go&&c==='`')){
       const raw=go&&c==='`',triple=python&&text.slice(i,i+3)===c.repeat(3);
       const delim=triple?c.repeat(3):c;let j=i+delim.length,plain=!triple&&!raw&&!(go&&c==="'"),closed=false;
@@ -50,7 +107,7 @@ function tokenize(text:string,language:Language):Token[]|null {
     }
     add('symbol',c);i++;
   }
-  return tokens;
+  return open.length?null:tokens;
 }
 function normalizedCandidate(from:string,raw:string):string|null{
   if(!/^\.\.?\/[A-Za-z0-9_.@/-]{1,180}$/.test(raw)||raw.includes('//'))return null;
@@ -209,7 +266,7 @@ export async function observeLocalMetadata(root:string,modules:LocalModule[],goM
       if(!info.isFile()||info.isSymbolicLink()||info.size>SOURCE_BOUNDS.bytesPerFile||totalBytes+info.size>SOURCE_BOUNDS.totalBytes){skipped++;continue;}
       const source=await readText(root,m.path),actualBytes=Buffer.byteLength(source);
       if(actualBytes>SOURCE_BOUNDS.bytesPerFile||totalBytes+actualBytes>SOURCE_BOUNDS.totalBytes){skipped++;continue;}
-      totalBytes+=actualBytes;const lang=m.language as Language,tokens=tokenize(source,lang);
+      totalBytes+=actualBytes;const lang=m.language as Language,tokens=tokenize(source,lang,!/\.[cm]?ts$/i.test(m.path));
       if(!tokens){skipped++;continue;}
       inspected++;
       const names=envNames(tokens,lang);
