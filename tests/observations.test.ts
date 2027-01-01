@@ -153,6 +153,44 @@ test('multiline observation does not cross unrelated statements or the token bou
  assert.deepEqual(graph.edges.map((e:any)=>e.to),['control.ts']);
 });
 
+test('Python from imports keep the parent and link only matching submodules',async()=>{
+ const r=await root();await mkdir(join(r,'src','pkg','sub'),{recursive:true});
+ for(const file of ['__init__','a','b','alias','api','sub/__init__','sub/item','sub/local','sub/renamed'])
+  await writeFile(join(r,'src','pkg',file+'.py'),'pass\n');
+ await writeFile(join(r,'missing.py'),'pass\n');
+ await writeFile(join(r,'main.py'),[
+  'from pkg import a, b as alias, missing, sub',
+  'from pkg.api import symbol',
+ ].join('\n'));
+ await writeFile(join(r,'src','pkg','sub','main.py'),[
+  'from . import local as renamed, main',
+  'from .. import a, missing',
+  'from ..sub import (item,)',
+ ].join('\n'));
+ await run(r,'init');const graph=await run(r,'graph');
+ assert.deepEqual(graph.edges.map((e:any)=>[e.from,e.to]),[
+  ['main.py','src/pkg/__init__.py'],['main.py','src/pkg/a.py'],
+  ['main.py','src/pkg/api.py'],['main.py','src/pkg/b.py'],['main.py','src/pkg/sub/__init__.py'],
+  ['src/pkg/sub/main.py','src/pkg/a.py'],['src/pkg/sub/main.py','src/pkg/sub/__init__.py'],
+  ['src/pkg/sub/main.py','src/pkg/sub/item.py'],['src/pkg/sub/main.py','src/pkg/sub/local.py'],
+ ]);
+ assert.equal((await run(r,'verify')).ok,true);
+});
+
+test('Python from imports respect the token bound and skip ambiguous and incomplete names',async()=>{
+ const r=await root();await mkdir(join(r,'pkg','both'),{recursive:true});
+ for(const file of ['both','both/__init__','mod12','mod13','mod14','other','unfinished'])
+  await writeFile(join(r,'pkg',file+'.py'),'pass\n');
+ await writeFile(join(r,'main.py'),[
+  'from pkg import '+Array.from({length:20},(_,i)=>'mod'+i).join(', '),
+  'from pkg import both; from pkg import other',
+  'from pkg import unfinished as',
+  'from pkg import *',
+ ].join('\n'));
+ await run(r,'init');const graph=await run(r,'graph');
+ assert.deepEqual(graph.edges.map((e:any)=>e.to),['pkg/mod12.py']);
+});
+
 test('observes every bounded Python import-list module and skips alias names',async()=>{
  const r=await root();await mkdir(join(r,'pkg'));
  await writeFile(join(r,'main.py'),[
