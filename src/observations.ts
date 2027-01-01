@@ -209,14 +209,16 @@ function jsImports(tokens:Token[]):string[]{
     }
     statementStart=false;
   }
-  let previous:Token|undefined;
+  let previous:Token|undefined,dots=0;
   for(let i=0;i<tokens.length;i++){
     const t=tokens[i];
     if(t.kind==='newline')continue;
-    if(tokenIs(t,'require')&&!tokenIs(previous,'.')&&!tokenIs(previous,'#')&&!tokenIs(previous,'new')){
+    // One dot is a member call, three are a spread: ...require('./first')
+    if(tokenIs(t,'require')&&(dots===0||dots===3)&&!tokenIs(previous,'#')&&!tokenIs(previous,'new')){
       const specifier=jsRequireSpecifier(tokens,i);
       if(specifier)out.push(specifier);
     }
+    dots=tokenIs(t,'.')?dots+1:0;
     previous=t;
   }
   return out;
@@ -225,34 +227,41 @@ function pyImports(tokens:Token[]):string[]{
   const out:string[]=[];let lines:Token[][]=[[]];for(const t of tokens){if(t.kind==='newline')lines.push([]);else lines.at(-1)!.push(t);}
   for(const line of lines){
     const lead=line[0];if(!(tokenIs(lead,'import')||tokenIs(lead,'from')))continue;
-    if(tokenIs(lead,'import')){
-      // A direct import is a comma-separated list of dotted names with optional aliases.
-      // Keep the original per-line token bound, and never observe an incomplete name.
-      const end=Math.min(line.length,30);
-      const name=(i:number)=>i<end&&line[i].kind==='word'&&alphabet.test(line[i].value);
-      let i=1;
-      while(name(i)){
-        let spelling=line[i++].value;
-        while(i<end&&tokenIs(line[i],'.')){
-          i++;if(!name(i)){spelling='';break;}
-          spelling+='.'+line[i++].value;
-        }
-        if(!spelling)break;
-        if(i<end&&tokenIs(line[i],'as')){
-          i++;if(!name(i))break;i++;
-        }
-        if(i===line.length){out.push(spelling);break;}
-        if(i>=end)break;
-        if(tokenIs(line[i],';')){out.push(spelling);break;}
-        if(!tokenIs(line[i],','))break;
-        out.push(spelling);i++;
+    const end=Math.min(line.length,30);
+    let i=1,prefix='';
+    const at=(value:string)=>i<end&&tokenIs(line[i],value);
+    const name=()=>i<end&&line[i].kind==='word'&&alphabet.test(line[i].value);
+    const dottedName=()=>{
+      if(!name())return '';
+      let spelling=line[i++].value;
+      while(at('.')){
+        i++;if(!name())return '';
+        spelling+='.'+line[i++].value;
       }
-      continue;
+      return spelling;
+    };
+    if(tokenIs(lead,'from')){
+      // Keep the module itself and try each imported name beneath it.
+      // A dots-only prefix already ends with the separator, as in "from . import b".
+      while(at('.')){prefix+='.';i++;}
+      if(!at('import')){
+        const parent=dottedName();
+        if(!parent||!at('import'))continue;
+        prefix+=parent;out.push(prefix);prefix+='.';
+      }
+      if(!prefix)continue;
+      i++;
     }
-    let spelling='';for(let i=1;i<line.length&&i<30;i++){
-      const t=line[i];if(tokenIs(t,'as')||tokenIs(t,','))break;
-      if(tokenIs(t,'import')){if(spelling)out.push(spelling);break;}
-      if(tokenIs(t,'.')||t.kind==='word'&&alphabet.test(t.value))spelling+=t.value;else break;
+    // Both forms allow aliases. Only a direct import can have dotted list entries.
+    const grouped=prefix!==''&&at('(');
+    if(grouped)i++;
+    while(name()){
+      const spelling=prefix?prefix+line[i++].value:dottedName();
+      if(!spelling)break;
+      if(at('as')){i++;if(!name())break;i++;}
+      if((!grouped&&i===line.length)||at(grouped?')':';')){out.push(spelling);break;}
+      if(!at(','))break;
+      out.push(spelling);i++;
     }
   }return out;
 }
@@ -268,11 +277,18 @@ function goImports(tokens:Token[]):string[]{
     }start=false;
   }return out;
 }
-function resolveGo(raw:string,moduleName:string|null,files:Set<string>):string|null{
-  if(!moduleName||!raw.startsWith(`${moduleName}/`)||!/^[A-Za-z0-9_.\/-]{1,180}$/.test(raw)||raw.includes('//'))return null;
-  const p=raw.slice(moduleName.length+1);if(p.split('/').some(x=>x==='.'||x==='..'||!x)||sensitivePath(p))return null;
-  const matches=[...files].filter(v=>posix.dirname(v)===p&&v.endsWith('.go')&&!v.endsWith('_test.go'));
-  return matches.length===1?matches[0]:null;
+function resolveGo(imports:string[],moduleName:string|null,files:Set<string>):string[]{
+  if(!moduleName)return [];
+  const directories=new Set<string>();
+  for(const raw of imports){
+    if(!raw.startsWith(moduleName+'/')||!/^[A-Za-z0-9_.\/-]{1,180}$/.test(raw)||raw.includes('//'))continue;
+    const p=raw.slice(moduleName.length+1);
+    if(p.split('/').some(x=>x==='.'||x==='..'||!x)||sensitivePath(p))continue;
+    directories.add(p);
+  }
+  if(!directories.size)return [];
+  // Package imports identify directories. Keep graph endpoints in the file inventory.
+  return [...files].filter(v=>v.endsWith('.go')&&!v.endsWith('_test.go')&&directories.has(posix.dirname(v)));
 }
 export async function observeLocalMetadata(root:string,modules:LocalModule[],goModule:string|null){
   const edges:LocalEdge[]=[],environment:EnvironmentReference[]=[];
@@ -294,7 +310,9 @@ export async function observeLocalMetadata(root:string,modules:LocalModule[],goM
       inspected++;
       const names=envNames(tokens,lang);
       const imports=lang==='Python'?pyImports(tokens):lang==='Go'?goImports(tokens):jsImports(tokens);
-      const targets=[...new Set(imports.map(raw=>lang==='Python'?resolvePython(m.path,raw,pythonFiles):lang==='Go'?resolveGo(raw,goModule,goFiles):resolveJS(m.path,raw,jsFiles)).filter((v):v is string=>!!v&&v!==m.path))].sort();
+      const resolved=lang==='Go'?resolveGo(imports,goModule,goFiles):
+        imports.map(raw=>lang==='Python'?resolvePython(m.path,raw,pythonFiles):resolveJS(m.path,raw,jsFiles));
+      const targets=[...new Set(resolved.filter((v):v is string=>!!v&&v!==m.path))].sort();
       if(edges.length+environment.length+targets.length+names.length>SOURCE_BOUNDS.records){skipped++;inspected--;continue;}
       for(const to of targets)edges.push({from:m.path,to,kind:'local-import',generated:true});
       for(const name of names)environment.push({name,path:m.path,generated:true});

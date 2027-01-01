@@ -38,6 +38,33 @@ test('Python and Go simple local imports and literal environment names; no defau
  assert.doesNotMatch(JSON.stringify(arch)+JSON.stringify(spec),/SYNTHETIC/);
 });
 
+test('Go package imports link to each direct non-test source in path order',async()=>{
+ const r=await root();
+ await writeFile(join(r,'go.mod'),'module example.invalid/project\n');
+ await writeFile(join(r,'main.go'),[
+  'package main','import (',
+  ' util "example.invalid/project/lib"',
+  ' _ "example.invalid/project/testonly"',
+  ' _ "example.invalid/other/external"',
+  ')','func main() { util.Run() }',
+ ].join('\n'));
+ await mkdir(join(r,'lib','nested'),{recursive:true});
+ await mkdir(join(r,'testonly'));
+ await mkdir(join(r,'external'));
+ await writeFile(join(r,'lib','run.go'),'package lib\nfunc Run() { help() }\n');
+ await writeFile(join(r,'lib','helper.go'),'package lib\nfunc help() {}\n');
+ await writeFile(join(r,'lib','run_test.go'),'package lib\n');
+ await writeFile(join(r,'lib','nested','nested.go'),'package nested\n');
+ await writeFile(join(r,'testonly','only_test.go'),'package testonly\n');
+ await writeFile(join(r,'external','other.go'),'package external\n');
+ await run(r,'init');
+ const graph=await run(r,'graph');
+ assert.deepEqual(graph.edges.map((edge:any)=>[edge.from,edge.to]),[
+  ['main.go','lib/helper.go'],['main.go','lib/run.go'],
+ ]);
+ assert.equal((await run(r,'verify')).ok,true);
+});
+
 test('source-reference or exact supported dependency constraint drift is detected, update retains authored environment requirements',async()=>{
  const r=await root();await writeFile(join(r,'index.ts'),`import './one';\nconst x=process.env.FIRST;\n`);await writeFile(join(r,'one.ts'),'export const x=1;');await writeFile(join(r,'two.ts'),'export const x=2;');
  await writeFile(join(r,'package.json'),JSON.stringify({dependencies:{react:'1.2.3'}}));await run(r,'init');
@@ -133,6 +160,7 @@ test('observes literal local CommonJS require calls without following dynamic or
   "const regex = /require\\('\\.\\/regex'\\)/;",
   "const nested = wrap(require('./nested.cjs'));",
   "const multiline = require /* comment */ (", " './multiline',", ");",
+  "module.exports = {...require('./spread')};",
   "require('./first');",
   "require('external');",
   "require('./missing');",
@@ -141,11 +169,11 @@ test('observes literal local CommonJS require calls without following dynamic or
   "require(" + "\n".repeat(61) + " './too-far');",
  ].join('\n'));
  await writeFile(join(r,'mixed.js'),"import './esm.js';\nconst cjs = require('./first');\nexport * from './reexport.js';\n");
- for(const name of ['first','nested','multiline','concat','template','member','optional','member-multiline','resolve','computed','constructed','extra','string','comment','regex','ambiguous','secret','external','too-far'])await writeFile(join(r,name+'.cjs'),'module.exports = 1;');
+ for(const name of ['first','nested','multiline','spread','concat','template','member','optional','member-multiline','resolve','computed','constructed','extra','string','comment','regex','ambiguous','secret','external','too-far'])await writeFile(join(r,name+'.cjs'),'module.exports = 1;');
  for(const name of ['esm','reexport','ambiguous'])await writeFile(join(r,name+'.js'),'export const one=1;');
  await run(r,'init');const graph=await run(r,'graph');
  assert.deepEqual(graph.edges.map((e:any)=>[e.from,e.to]),[
-  ['main.cjs','first.cjs'],['main.cjs','multiline.cjs'],['main.cjs','nested.cjs'],
+  ['main.cjs','first.cjs'],['main.cjs','multiline.cjs'],['main.cjs','nested.cjs'],['main.cjs','spread.cjs'],
   ['mixed.js','esm.js'],['mixed.js','first.cjs'],['mixed.js','reexport.js'],
  ]);
  assert.equal((await run(r,'verify')).ok,true);
@@ -164,6 +192,44 @@ test('multiline observation does not cross unrelated statements or the token bou
  for(const name of ['unrelated','dynamic','oversized','control'])await writeFile(join(r,name+'.ts'),'export const one=1;');
  await run(r,'init');const graph=await run(r,'graph');
  assert.deepEqual(graph.edges.map((e:any)=>e.to),['control.ts']);
+});
+
+test('Python from imports keep the parent and link only matching submodules',async()=>{
+ const r=await root();await mkdir(join(r,'src','pkg','sub'),{recursive:true});
+ for(const file of ['__init__','a','b','alias','api','sub/__init__','sub/item','sub/local','sub/renamed'])
+  await writeFile(join(r,'src','pkg',file+'.py'),'pass\n');
+ await writeFile(join(r,'missing.py'),'pass\n');
+ await writeFile(join(r,'main.py'),[
+  'from pkg import a, b as alias, missing, sub',
+  'from pkg.api import symbol',
+ ].join('\n'));
+ await writeFile(join(r,'src','pkg','sub','main.py'),[
+  'from . import local as renamed, main',
+  'from .. import a, missing',
+  'from ..sub import (item,)',
+ ].join('\n'));
+ await run(r,'init');const graph=await run(r,'graph');
+ assert.deepEqual(graph.edges.map((e:any)=>[e.from,e.to]),[
+  ['main.py','src/pkg/__init__.py'],['main.py','src/pkg/a.py'],
+  ['main.py','src/pkg/api.py'],['main.py','src/pkg/b.py'],['main.py','src/pkg/sub/__init__.py'],
+  ['src/pkg/sub/main.py','src/pkg/a.py'],['src/pkg/sub/main.py','src/pkg/sub/__init__.py'],
+  ['src/pkg/sub/main.py','src/pkg/sub/item.py'],['src/pkg/sub/main.py','src/pkg/sub/local.py'],
+ ]);
+ assert.equal((await run(r,'verify')).ok,true);
+});
+
+test('Python from imports respect the token bound and skip ambiguous and incomplete names',async()=>{
+ const r=await root();await mkdir(join(r,'pkg','both'),{recursive:true});
+ for(const file of ['both','both/__init__','mod12','mod13','mod14','other','unfinished'])
+  await writeFile(join(r,'pkg',file+'.py'),'pass\n');
+ await writeFile(join(r,'main.py'),[
+  'from pkg import '+Array.from({length:20},(_,i)=>'mod'+i).join(', '),
+  'from pkg import both; from pkg import other',
+  'from pkg import unfinished as',
+  'from pkg import *',
+ ].join('\n'));
+ await run(r,'init');const graph=await run(r,'graph');
+ assert.deepEqual(graph.edges.map((e:any)=>e.to),['pkg/mod12.py']);
 });
 
 test('observes every bounded Python import-list module and skips alias names',async()=>{

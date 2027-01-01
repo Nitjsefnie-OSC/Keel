@@ -45,6 +45,31 @@ existing format-one decision files; when that key is present it must be
 optional in the structural schema so existing documents remain readable;
 changing the observation baseline may require a reviewed metadata update.
 
+## Local Python imports
+
+For `from pkg import a, b as alias`, Keel looks for `pkg`, `pkg.a` and
+`pkg.b`. Each can produce a `local-import` relationship when it matches
+exactly one local module file or package initializer. The alias and names
+without a matching file add no relationships.
+
+Absolute imports search the project root and `src/`. Relative imports start
+at the importing file's directory, so `from . import b` can link to a sibling
+`b.py`. Keel examines the first 30 tokens of a single line and does not run
+Python to look up names.
+
+## Local Go package imports
+
+In `architecture.yaml`, a local Go import beneath the module declared in
+`go.mod` produces one `local-import` relationship per eligible `.go` file
+directly in the imported directory. For example, if `main.go` imports
+`example.invalid/project/lib` in module `example.invalid/project`, the
+targets might be `lib/a.go` and `lib/b.go`. Each target appears once per
+importer, in path order. Files ending in `_test.go` and files in nested
+directories are excluded.
+
+These edges describe package membership. Keel does not evaluate build
+constraints or determine which symbols the importer uses.
+
 ## Examples
 
 Example progress record:
