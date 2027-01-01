@@ -245,11 +245,18 @@ function goImports(tokens:Token[]):string[]{
     }start=false;
   }return out;
 }
-function resolveGo(raw:string,moduleName:string|null,files:Set<string>):string|null{
-  if(!moduleName||!raw.startsWith(`${moduleName}/`)||!/^[A-Za-z0-9_.\/-]{1,180}$/.test(raw)||raw.includes('//'))return null;
-  const p=raw.slice(moduleName.length+1);if(p.split('/').some(x=>x==='.'||x==='..'||!x)||sensitivePath(p))return null;
-  const matches=[...files].filter(v=>posix.dirname(v)===p&&v.endsWith('.go')&&!v.endsWith('_test.go'));
-  return matches.length===1?matches[0]:null;
+function resolveGo(imports:string[],moduleName:string|null,files:Set<string>):string[]{
+  if(!moduleName)return [];
+  const directories=new Set<string>();
+  for(const raw of imports){
+    if(!raw.startsWith(moduleName+'/')||!/^[A-Za-z0-9_.\/-]{1,180}$/.test(raw)||raw.includes('//'))continue;
+    const p=raw.slice(moduleName.length+1);
+    if(p.split('/').some(x=>x==='.'||x==='..'||!x)||sensitivePath(p))continue;
+    directories.add(p);
+  }
+  if(!directories.size)return [];
+  // Package imports identify directories. Keep graph endpoints in the file inventory.
+  return [...files].filter(v=>v.endsWith('.go')&&!v.endsWith('_test.go')&&directories.has(posix.dirname(v)));
 }
 export async function observeLocalMetadata(root:string,modules:LocalModule[],goModule:string|null){
   const edges:LocalEdge[]=[],environment:EnvironmentReference[]=[];
@@ -271,7 +278,9 @@ export async function observeLocalMetadata(root:string,modules:LocalModule[],goM
       inspected++;
       const names=envNames(tokens,lang);
       const imports=lang==='Python'?pyImports(tokens):lang==='Go'?goImports(tokens):jsImports(tokens);
-      const targets=[...new Set(imports.map(raw=>lang==='Python'?resolvePython(m.path,raw,pythonFiles):lang==='Go'?resolveGo(raw,goModule,goFiles):resolveJS(m.path,raw,jsFiles)).filter((v):v is string=>!!v&&v!==m.path))].sort();
+      const resolved=lang==='Go'?resolveGo(imports,goModule,goFiles):
+        imports.map(raw=>lang==='Python'?resolvePython(m.path,raw,pythonFiles):resolveJS(m.path,raw,jsFiles));
+      const targets=[...new Set(resolved.filter((v):v is string=>!!v&&v!==m.path))].sort();
       if(edges.length+environment.length+targets.length+names.length>SOURCE_BOUNDS.records){skipped++;inspected--;continue;}
       for(const to of targets)edges.push({from:m.path,to,kind:'local-import',generated:true});
       for(const name of names)environment.push({name,path:m.path,generated:true});
