@@ -111,6 +111,46 @@ test('observes bounded multiline JavaScript and TypeScript import and export dec
  ]);
 });
 
+
+test('observes literal local CommonJS require calls without following dynamic or member calls',async()=>{
+ const r=await root();
+ await writeFile(join(r,'main.cjs'),[
+  'const first = require("./first");',
+  "const second = require('../'+name);",
+  "const third = require(name);",
+  "const concat = require('./concat' + suffix);",
+  "const template = require(`./template`);",
+  "const member = obj.require('./member');",
+  "const optional = obj?.require('./optional');",
+  "const multilineMember = obj.", " require('./member-multiline');",
+  "const other = require.resolve('./resolve');",
+  "const computed = obj['require']('./computed');",
+  "const constructed = new require('./constructed');",
+  "const extra = require('./extra', options);",
+  "const text = \"require('./string')\";",
+  "// require('./comment');",
+  "/* require('./comment'); */",
+  "const regex = /require\\('\\.\\/regex'\\)/;",
+  "const nested = wrap(require('./nested.cjs'));",
+  "const multiline = require /* comment */ (", " './multiline',", ");",
+  "require('./first');",
+  "require('external');",
+  "require('./missing');",
+  "require('./ambiguous');",
+  "require('./secret');",
+  "require(" + "\n".repeat(61) + " './too-far');",
+ ].join('\n'));
+ await writeFile(join(r,'mixed.js'),"import './esm.js';\nconst cjs = require('./first');\nexport * from './reexport.js';\n");
+ for(const name of ['first','nested','multiline','concat','template','member','optional','member-multiline','resolve','computed','constructed','extra','string','comment','regex','ambiguous','secret','external','too-far'])await writeFile(join(r,name+'.cjs'),'module.exports = 1;');
+ for(const name of ['esm','reexport','ambiguous'])await writeFile(join(r,name+'.js'),'export const one=1;');
+ await run(r,'init');const graph=await run(r,'graph');
+ assert.deepEqual(graph.edges.map((e:any)=>[e.from,e.to]),[
+  ['main.cjs','first.cjs'],['main.cjs','multiline.cjs'],['main.cjs','nested.cjs'],
+  ['mixed.js','esm.js'],['mixed.js','first.cjs'],['mixed.js','reexport.js'],
+ ]);
+ assert.equal((await run(r,'verify')).ok,true);
+});
+
 test('multiline observation does not cross unrelated statements or the token bound',async()=>{
  const r=await root();
  const names=Array.from({length:31},(_,i)=>'name'+i).join(',\n');
