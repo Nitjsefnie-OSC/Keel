@@ -202,34 +202,41 @@ function pyImports(tokens:Token[]):string[]{
   const out:string[]=[];let lines:Token[][]=[[]];for(const t of tokens){if(t.kind==='newline')lines.push([]);else lines.at(-1)!.push(t);}
   for(const line of lines){
     const lead=line[0];if(!(tokenIs(lead,'import')||tokenIs(lead,'from')))continue;
-    if(tokenIs(lead,'import')){
-      // A direct import is a comma-separated list of dotted names with optional aliases.
-      // Keep the original per-line token bound, and never observe an incomplete name.
-      const end=Math.min(line.length,30);
-      const name=(i:number)=>i<end&&line[i].kind==='word'&&alphabet.test(line[i].value);
-      let i=1;
-      while(name(i)){
-        let spelling=line[i++].value;
-        while(i<end&&tokenIs(line[i],'.')){
-          i++;if(!name(i)){spelling='';break;}
-          spelling+='.'+line[i++].value;
-        }
-        if(!spelling)break;
-        if(i<end&&tokenIs(line[i],'as')){
-          i++;if(!name(i))break;i++;
-        }
-        if(i===line.length){out.push(spelling);break;}
-        if(i>=end)break;
-        if(tokenIs(line[i],';')){out.push(spelling);break;}
-        if(!tokenIs(line[i],','))break;
-        out.push(spelling);i++;
+    const end=Math.min(line.length,30);
+    let i=1,prefix='';
+    const at=(value:string)=>i<end&&tokenIs(line[i],value);
+    const name=()=>i<end&&line[i].kind==='word'&&alphabet.test(line[i].value);
+    const dottedName=()=>{
+      if(!name())return '';
+      let spelling=line[i++].value;
+      while(at('.')){
+        i++;if(!name())return '';
+        spelling+='.'+line[i++].value;
       }
-      continue;
+      return spelling;
+    };
+    if(tokenIs(lead,'from')){
+      // Keep the module itself and try each imported name beneath it.
+      // A dots-only prefix already ends with the separator, as in "from . import b".
+      while(at('.')){prefix+='.';i++;}
+      if(!at('import')){
+        const parent=dottedName();
+        if(!parent||!at('import'))continue;
+        prefix+=parent;out.push(prefix);prefix+='.';
+      }
+      if(!prefix)continue;
+      i++;
     }
-    let spelling='';for(let i=1;i<line.length&&i<30;i++){
-      const t=line[i];if(tokenIs(t,'as')||tokenIs(t,','))break;
-      if(tokenIs(t,'import')){if(spelling)out.push(spelling);break;}
-      if(tokenIs(t,'.')||t.kind==='word'&&alphabet.test(t.value))spelling+=t.value;else break;
+    // Both forms allow aliases. Only a direct import can have dotted list entries.
+    const grouped=prefix!==''&&at('(');
+    if(grouped)i++;
+    while(name()){
+      const spelling=prefix?prefix+line[i++].value:dottedName();
+      if(!spelling)break;
+      if(at('as')){i++;if(!name())break;i++;}
+      if((!grouped&&i===line.length)||at(grouped?')':';')){out.push(spelling);break;}
+      if(!at(','))break;
+      out.push(spelling);i++;
     }
   }return out;
 }
