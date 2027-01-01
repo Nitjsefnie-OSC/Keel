@@ -185,6 +185,19 @@ function jsImportSpecifier(tokens:Token[],start:number):{value:string;end:number
   }else return null;
   return take('from')?literal():null;
 }
+// Follow only a bare require with one plain string argument (and an optional trailing comma).
+// As for import/export, keep the lookahead bounded even across comments and newlines.
+function jsRequireSpecifier(tokens:Token[],start:number):string|null{
+  let i=start+1;
+  const peek=()=>{while(i-start<=60&&tokens[i]?.kind==='newline')i++;return i-start<=60?tokens[i]:undefined;};
+  if(!tokenIs(peek(),'('))return null;
+  i++;
+  const arg=peek();
+  if(arg?.kind!=='literal')return null;
+  i++;
+  if(tokenIs(peek(),','))i++;
+  return tokenIs(peek(),')')?arg.value:null;
+}
 function jsImports(tokens:Token[]):string[]{
   const out:string[]=[];let statementStart=true;
   for(let i=0;i<tokens.length;i++){
@@ -195,6 +208,18 @@ function jsImports(tokens:Token[]):string[]{
       if(specifier){out.push(specifier.value);i=specifier.end;}
     }
     statementStart=false;
+  }
+  let previous:Token|undefined,dots=0;
+  for(let i=0;i<tokens.length;i++){
+    const t=tokens[i];
+    if(t.kind==='newline')continue;
+    // One dot is a member call, three are a spread: ...require('./first')
+    if(tokenIs(t,'require')&&(dots===0||dots===3)&&!tokenIs(previous,'#')&&!tokenIs(previous,'new')){
+      const specifier=jsRequireSpecifier(tokens,i);
+      if(specifier)out.push(specifier);
+    }
+    dots=tokenIs(t,'.')?dots+1:0;
+    previous=t;
   }
   return out;
 }
