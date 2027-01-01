@@ -38,6 +38,33 @@ test('Python and Go simple local imports and literal environment names; no defau
  assert.doesNotMatch(JSON.stringify(arch)+JSON.stringify(spec),/SYNTHETIC/);
 });
 
+test('Go package imports link to each direct non-test source in path order',async()=>{
+ const r=await root();
+ await writeFile(join(r,'go.mod'),'module example.invalid/project\n');
+ await writeFile(join(r,'main.go'),[
+  'package main','import (',
+  ' util "example.invalid/project/lib"',
+  ' _ "example.invalid/project/testonly"',
+  ' _ "example.invalid/other/external"',
+  ')','func main() { util.Run() }',
+ ].join('\n'));
+ await mkdir(join(r,'lib','nested'),{recursive:true});
+ await mkdir(join(r,'testonly'));
+ await mkdir(join(r,'external'));
+ await writeFile(join(r,'lib','run.go'),'package lib\nfunc Run() { help() }\n');
+ await writeFile(join(r,'lib','helper.go'),'package lib\nfunc help() {}\n');
+ await writeFile(join(r,'lib','run_test.go'),'package lib\n');
+ await writeFile(join(r,'lib','nested','nested.go'),'package nested\n');
+ await writeFile(join(r,'testonly','only_test.go'),'package testonly\n');
+ await writeFile(join(r,'external','other.go'),'package external\n');
+ await run(r,'init');
+ const graph=await run(r,'graph');
+ assert.deepEqual(graph.edges.map((edge:any)=>[edge.from,edge.to]),[
+  ['main.go','lib/helper.go'],['main.go','lib/run.go'],
+ ]);
+ assert.equal((await run(r,'verify')).ok,true);
+});
+
 test('source-reference or exact supported dependency constraint drift is detected, update retains authored environment requirements',async()=>{
  const r=await root();await writeFile(join(r,'index.ts'),`import './one';\nconst x=process.env.FIRST;\n`);await writeFile(join(r,'one.ts'),'export const x=1;');await writeFile(join(r,'two.ts'),'export const x=2;');
  await writeFile(join(r,'package.json'),JSON.stringify({dependencies:{react:'1.2.3'}}));await run(r,'init');
