@@ -78,10 +78,26 @@ test('ambiguous modules, unsupported syntax, oversized or outside/symlinked sour
  const r=await root(),outside=await root();await writeFile(join(r,'index.ts'),`import './same';\nimport './foreign';\nimport '../unsupported';\n`);
  await writeFile(join(r,'same.ts'),'export const x=1;');await writeFile(join(r,'same.js'),'export const x=1;');await writeFile(join(outside,'foreign.ts'),'const x = process.env.SYNTHETIC_FOREIGN;');
  try{await symlink(join(outside,'foreign.ts'),join(r,'foreign.ts'));}catch(e){if((e as NodeJS.ErrnoException).code==='EPERM'){t.skip('Host does not allow symlink creation; qualification incomplete');return;}throw e;}
- await writeFile(join(r,'unsupported.js'),'const x = `process.env.SYNTHETIC_TEMPLATE`;');await writeFile(join(r,'large.py'),'#'.repeat(140*1024)+'\nimport os\nos.getenv("SYNTHETIC_LARGE")');
+ await writeFile(join(r,'unsupported.js'),'const x = `process.env.SYNTHETIC_TEMPLATE;');await writeFile(join(r,'large.py'),'#'.repeat(140*1024)+'\nimport os\nos.getenv("SYNTHETIC_LARGE")');
  await run(r,'init');const arch=await readData(r,'.keel/architecture.yaml') as any,spec=await readData(r,'.keel/run.yaml') as any;
  assert.deepEqual(arch.relationships,[]); assert.deepEqual(spec.env_observations,[]);assert.ok(arch.source_coverage.skipped>=2);assert.equal(arch.source_coverage.unknown,true);
  assert.doesNotMatch(JSON.stringify(arch)+JSON.stringify(spec),/SYNTHETIC/);
+});
+
+test('reads JavaScript with divisions, regular expressions, templates and JSX, and skips a file it cannot read to the end',async()=>{
+ const r=await root();
+ const files:Record<string,string[]>={
+  'divide.js':["#!/usr/bin/env node","import './a';","let i = 8; const half = i++ / 2, rest = (i + 1) / half / files[0];","if (half) /'[/']`/.test(half);","const env = process.env.AFTER_REGEX;"],
+  'template.ts':["import './b';","const text = `","import './hidden';","process.env.SYNTHETIC_TEMPLATE ${process.env.IN_TEMPLATE + `}${{ a: 1 }.a / 2}`}","`;","const less = i < 2, list = <string[]>[];","export * from './c';"],
+  'view.tsx':["import './d';","const pick = <T,>(x: T) => x;","export const View = () => <a href=\"https://example.invalid/'\" title={`${process.env.IN_JSX}`}>","  Don't import './hidden'; {list.map((x) => <b key={x}>{x} `</b>)}<br/>","</a>;","const env = process.env.AFTER_JSX;"],
+  'broken.js':["import './hidden';","const text = `never closed ${process.env.SYNTHETIC_BROKEN}"],
+ };
+ for(const [name,lines] of Object.entries(files))await writeFile(join(r,name),lines.join('\n'));
+ for(const name of ['a','b','c','d','hidden'])await writeFile(join(r,name+'.ts'),'export const one=1;');
+ await run(r,'init');const arch=await readData(r,'.keel/architecture.yaml') as any,spec=await readData(r,'.keel/run.yaml') as any;
+ assert.deepEqual(arch.relationships.map((e:any)=>[e.from,e.to]),[['divide.js','a.ts'],['template.ts','b.ts'],['template.ts','c.ts'],['view.tsx','d.ts']]);
+ assert.deepEqual(spec.env_observations.map((e:any)=>e.name).sort(),['AFTER_JSX','AFTER_REGEX','IN_JSX','IN_TEMPLATE']);
+ assert.equal(arch.source_coverage.inspected,8);assert.equal(arch.source_coverage.skipped,1);
 });
 
 test('legacy manifests lint and update in place with new optional fields',async()=>{

@@ -157,7 +157,7 @@ async function observation(root:string) {
         if(safeName(key)&&typeof scripts[key]==="string") nodeScriptNames.push(key);
       }
       const names=new Set(dependencies.filter(d=>d.ecosystem==="npm").map(d=>d.name));
-      for(const [dependency,label] of [["next","Next.js"],["react","React"],["vue","Vue"],["svelte","Svelte"],["express","Express"],["fastify","Fastify"],["@nestjs/core","NestJS"],["vite","Vite"],["typescript","TypeScript"]] as const)
+      for(const [dependency,label] of [["next","Next.js"],["react","React"],["vue","Vue"],["svelte","Svelte"],["express","Express"],["fastify","Fastify"],["@nestjs/core","NestJS"],["vite","Vite"],["typescript","TypeScript"],["@angular/core","Angular"],["nuxt","Nuxt"],["astro","Astro"],["@remix-run/react","Remix"],["@remix-run/dev","Remix"],["@solidjs/start","SolidStart"],["hono","Hono"]] as const)
         if(names.has(dependency))frameworks.push(label);
       const explicit=Object.hasOwn(pkg,"packageManager");
       if(explicit){
@@ -358,6 +358,31 @@ async function coreDocuments(root:string) {
   }catch(_){issues.push(err("document-unreadable",".keel/decisions","Could not safely validate decision records."));}
   return {docs,issues};
 }
+function observedDriftMessage(baseline:Obj, current:Awaited<ReturnType<typeof observation>>):string {
+  const details:string[]=[];
+  const limit=3;
+  function describe(label:string, values:Set<string>, other:Set<string>){
+    const changed=sorted([...values].filter(value=>!other.has(value)));
+    if(!changed.length)return;
+    const rest=changed.length>limit?` (+${changed.length-limit} more)`:"";
+    details.push(`${label}: ${changed.slice(0,limit).join(", ")}${rest}`);
+  }
+  if(Array.isArray(baseline.modules)){
+    const before=new Set<string>(baseline.modules.flatMap(m=>isObj(m)&&validateRelative(m.path)&&!isIgnoredPath(m.path)?[m.path]:[]));
+    const after=new Set(current.modules.map(m=>m.path));
+    describe("Added modules",after,before);
+    describe("Removed modules",before,after);
+  }
+  if(Array.isArray(baseline.dependencies)){
+    const before=new Set<string>(baseline.dependencies.flatMap(d=>
+      isObj(d)&&typeof d.name==="string"&&depName(d.name)&&(d.ecosystem==="npm"||d.ecosystem==="python"||d.ecosystem==="go")
+        ?[`${d.ecosystem}:${d.name}`]:[]));
+    const after=new Set(current.dependencies.map(d=>`${d.ecosystem}:${d.name}`));
+    describe("Added packages",after,before);
+    describe("Removed packages",before,after);
+  }
+  return details.length?details.join(". ")+".":"Observed source paths, local references or manifest metadata changed; review and update.";
+}
 async function verify(root:string,observed:boolean):Promise<Obj>{
   if(!(await pathExists(root,".keel"))) return {ok:false,mode:observed?"verify":"lint",issues:[err("keel-not-initialized",".keel","Keel is not initialized: .keel is missing. Run keel init to create it.")],limits:LIMITS};
   const {docs,issues}=await coreDocuments(root);
@@ -377,8 +402,8 @@ async function verify(root:string,observed:boolean):Promise<Obj>{
       issues.push(...o.diagnostics);
       warnings.push(...o.warnings);
       const actual=asObj(docs.architecture?.observation).fingerprint;
-      if(actual!==o.fingerprint)issues.push(err("observed-drift",doc("architecture"),"Observed source paths, local references or manifest metadata changed; review and update."));
       const archivedA=asObj(asObj(docs.architecture?.generation).snapshot);
+      if(actual!==o.fingerprint)issues.push(err("observed-drift",doc("architecture"),observedDriftMessage(archivedA,o)));
       const archivedR=asObj(asObj(docs.run?.generation).snapshot);
       if(!eq(archivedA,archFields(o)))issues.push(err("baseline-drift",doc("architecture"),"Generated snapshot is stale or inconsistent."));
       if(!eq(archivedR,runFields(o)))issues.push(err("baseline-drift",doc("run"),"Generated run metadata snapshot is stale or inconsistent."));

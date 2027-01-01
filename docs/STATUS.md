@@ -10,11 +10,11 @@ local reference CLI. The CLI has a public GitHub 0.1.0 pre-release and a public 
 |---|---|---|
 | F001–F003 | Bounded Python, Node, Go file/manifest observations and heuristics | Locally tested; not universal detection |
 | F004–F005 | Declared test/build command plans | Locally tested; explicit supported packageManager takes priority, conflicts reported and unsupported declarations omit Node plans; no command execution |
-| F006–F008 | Literal environment names and local import relationships for supported Python/JS/TS/Go forms | Tested bounded lexical observations, including multiline static JS/TS imports and re-exports, comma-separated Python imports with aliases, and [multi-file Go packages](FORMAT.md#local-go-package-imports). No external service inference, values, or semantic parser |
+| F006–F008 | Literal environment names and local import relationships for supported Python/JS/TS/Go forms | Tested bounded lexical observations, including multiline static JS/TS imports and re-exports, comma-separated Python imports with aliases, and [multi-file Go packages](FORMAT.md#local-go-package-imports), in JS/TS files with divisions, regular expressions, templates and JSX; no external service inference, values, or semantic parser |
 | F009–F012 | Architecture, run, conventions, owner metadata | Local generation; no Git blame identity verification |
 | F013 | Decisions inferred from PR/commit history | Not implemented |
 | F014–F025 | Plain local notes/spec directories, state, progress, links, config | Tested; explicit state/task and decision records now editable |
-| F026–F030 | Paths, schemas, declared metadata drift, JSON result | Tested; no proof commands runnable or owner identities valid |
+| F026–F030 | Paths, schemas, declared metadata drift, JSON result | `verify` lists up to three names per group of added or removed modules or packages and counts the rest. Regression tests added, coordinator run pending. |
 | F031–F035 | Reviewable local run/test/build/deploy plans | Deliberately non-executing; no environment injection |
 | F036–F039 | Deterministic factual query and source attribution | Tested for supported questions; no general LLM |
 | F040–F044 | Conservative update with generated markers and conflict preservation | Tested; no destructive merge |
@@ -48,6 +48,7 @@ local reference CLI. The CLI has a public GitHub 0.1.0 pre-release and a public 
 ## Definition-of-done evidence
 
 - Python, Node and Go fixtures initialize and verify locally; ten starters all initialize.
+- Synthetic Node manifests verify Angular, Nuxt, Astro, Remix, SolidStart and Hono framework labels, including sorted and deduplicated output from multiple dependency groups; this does not install or run those frameworks.
 - Actual CLI tests verify metadata drift, preserve authored records, and check that a command plan does not execute a test script.
 - Three workspace members tested with one deliberately drifted member.
 - Built-in catalog has ten starters and thirteen review-only playbooks. Catalog browsing and copying exact bundled entries work offline.

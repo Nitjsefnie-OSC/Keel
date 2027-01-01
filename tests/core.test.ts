@@ -42,6 +42,36 @@ test('init small Node project emits deterministic static spec and no raw script 
  await assert.rejects(core(root,'init'),/already exists/);
 });
 
+test('Node manifest observes additional JavaScript frameworks in sorted unique order',async()=>{
+ const cases=[
+  ['@angular/core','Angular'],['nuxt','Nuxt'],['astro','Astro'],
+  ['@remix-run/react','Remix'],['@remix-run/dev','Remix'],['@solidjs/start','SolidStart'],['hono','Hono']
+ ];
+ for(const [name,label] of cases){
+  const root=await fixture();
+  await writeFile(join(root,'package.json'),JSON.stringify({dependencies:{[name]:'1.0.0'}}));
+  const result=await core(root,'init');assert.equal(result.ok,true);
+  const arch=await readData(root,'.keel/architecture.yaml') as R;
+  assert.deepEqual(arch.project.frameworks,[label],name);
+  assert.equal((await core(root,'verify')).ok,true);
+ }
+ const unrelated=await fixture();
+ await writeFile(join(unrelated,'package.json'),JSON.stringify({dependencies:{'not-hono':'1.0.0','@angular/not-core':'1.0.0'}}));
+ assert.equal((await core(unrelated,'init')).ok,true);
+ assert.deepEqual((await readData(unrelated,'.keel/architecture.yaml') as R).project.frameworks,[]);
+ const root=await fixture();
+ await writeFile(join(root,'package.json'),JSON.stringify({
+  dependencies:{hono:'1.0.0',nuxt:'1.0.0','@remix-run/react':'1.0.0',react:'1.0.0'},
+  devDependencies:{astro:'1.0.0','@remix-run/dev':'1.0.0',hono:'2.0.0'},
+  peerDependencies:{'@angular/core':'1.0.0'},
+  optionalDependencies:{'@solidjs/start':'1.0.0','not-hono':'1.0.0'}
+ }));
+ const result=await core(root,'init');assert.equal(result.ok,true);
+ const arch=await readData(root,'.keel/architecture.yaml') as R;
+ assert.deepEqual(arch.project.frameworks,['Angular','Astro','Hono','Nuxt','React','Remix','SolidStart']);
+ assert.equal((await core(root,'verify')).ok,true);
+});
+
 test('Python fixture observes supported framework names and starts no process',async()=>{
  const root=await fixture(); await writeFile(join(root,'main.py'),'raise RuntimeError("must not execute")\n');
  await writeFile(join(root,'pyproject.toml'),'[project]\nname = "fixture"\ndependencies = ["fastapi>=1", "pytest"]\n[tool.pytest.ini_options]\n');
@@ -82,6 +112,53 @@ test('observed drift: added path, removed path, and changed dependency metadata'
  await writeFile(join(root,'package.json'),JSON.stringify(pkg));
  r=await core(root,'verify');assert.equal(r.ok,false);assert.ok(r.issues.some((x:R)=>x.code==='observed-drift'));
  assert.equal((await core(root,'update')).ok,true);assert.equal((await core(root,'verify')).ok,true);
+});
+
+test('verify names added and removed modules and packages in the observed-drift issue',async()=>{
+ const root=await nodeFixture();
+ const manifest=join(root,'package.json');
+ const pkg=JSON.parse(await readFile(manifest,'utf8'));
+ const modulePath='src/feature.ts';
+ const packageName='fixture-feature';
+ await core(root,'init');
+
+ async function checkChange(name:string,direction:RegExp){
+  const result=await core(root,'verify');
+  assert.equal(result.ok,false);
+  assert.equal(result.mode,'verify');
+  assert.ok(result.limits);
+  const issue=result.issues.find((item:R)=>item.code==='observed-drift');
+  assert.ok(issue);
+  assert.equal(issue.file,'.keel/architecture.yaml');
+  assert.ok(issue.message.includes(name),`Expected ${name} in ${issue.message}`);
+  assert.match(issue.message,direction);
+  assert.equal((await core(root,'update')).ok,true);
+ }
+
+ await writeFile(join(root,modulePath),'export const feature = true;\n');
+ await checkChange(modulePath,/add|\+/i);
+ pkg.dependencies[packageName]='1.0.0';
+ await writeFile(manifest,JSON.stringify(pkg));
+ await checkChange(packageName,/add|\+/i);
+ await unlink(join(root,modulePath));
+ await checkChange(modulePath,/remov|delet|[-−]\s*src\//i);
+ delete pkg.dependencies[packageName];
+ await writeFile(manifest,JSON.stringify(pkg));
+ await checkChange(packageName,/remov|delet|[-−]\s*fixture-feature/i);
+});
+
+test('verify limits the module list and reports the number omitted',async()=>{
+ const root=await nodeFixture();
+ await core(root,'init');
+ const paths=Array.from({length:40},(_,index)=>`src/feature-${index}.ts`);
+ for(const path of paths)await writeFile(join(root,path),'');
+ const result=await core(root,'verify');
+ const issue=result.issues.find((item:R)=>item.code==='observed-drift');
+ assert.ok(issue);
+ const listed=paths.filter(path=>issue.message.includes(path)).length;
+ assert.ok(listed>0 && listed<paths.length,`Expected a partial list in ${issue.message}`);
+ const omitted=paths.length-listed;
+ assert.match(issue.message,new RegExp(`\\b${omitted}\\b(?!\\.ts)`));
 });
 
 test('update preserves authored details and unrelated records',async()=>{
