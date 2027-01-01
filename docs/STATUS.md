@@ -14,7 +14,7 @@ local reference CLI. The CLI has a public GitHub 0.1.0 pre-release and a public 
 | F009–F012 | Architecture, run, conventions, owner metadata | Local generation; no Git blame identity verification |
 | F013 | Decisions inferred from PR/commit history | Not implemented |
 | F014–F025 | Plain local notes/spec directories, state, progress, links, config | Tested; explicit state/task and decision records now editable |
-| F026–F030 | Paths, schemas, declared metadata drift, JSON result | Tested; no proof commands runnable or owner identities valid |
+| F026–F030 | Paths, schemas, declared metadata drift, JSON result | `verify` lists up to three names per group of added or removed modules or packages and counts the rest. Regression tests added, coordinator run pending. |
 | F031–F035 | Reviewable local run/test/build/deploy plans | Deliberately non-executing; no environment injection |
 | F036–F039 | Deterministic factual query and source attribution | Tested for supported questions; no general LLM |
 | F040–F044 | Conservative update with generated markers and conflict preservation | Tested; no destructive merge |
